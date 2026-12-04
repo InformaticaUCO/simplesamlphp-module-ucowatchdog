@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucowatchdog;
 
+use SimpleSAML\Error\Exception as SspException;
 use Throwable;
 
 /**
@@ -102,7 +103,9 @@ final class SamlErrorClassifier
                 }
             }
 
-            $current = $current->getPrevious();
+            // SimpleSAMLphp errors keep their cause apart from the previous exception
+            $cause = $current instanceof SspException ? $current->getCause() : null;
+            $current = $cause ?? $current->getPrevious();
             $depth++;
         }
 
