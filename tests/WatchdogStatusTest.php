@@ -177,16 +177,12 @@ final class WatchdogStatusTest extends TestCase
             environment: 'staging',
             release: 'idp@2.5.0',
             sendDefaultPii: true,
-            logCaptureLevel: Logger::CRIT,
-            maxLogEventsPerRequest: 7,
             ignoredErrorCodes: ['NOSTATE'],
         )));
 
         $this->assertSame('staging', $status->environment);
         $this->assertSame('idp@2.5.0', $status->release);
         $this->assertTrue($status->sendDefaultPii);
-        $this->assertSame(Logger::CRIT, $status->logCaptureLevel);
-        $this->assertSame(7, $status->maxLogEventsPerRequest);
         $this->assertSame(['NOSTATE'], $status->ignoredErrorCodes);
     }
 

@@ -42,8 +42,6 @@ final class WatchdogStatus
         public readonly string $environment,
         public readonly ?string $release,
         public readonly bool $sendDefaultPii,
-        public readonly int $logCaptureLevel,
-        public readonly int $maxLogEventsPerRequest,
         public readonly array $ignoredErrorCodes,
         public readonly ?bool $errorReportingFormEnabled,
     ) {
@@ -80,8 +78,6 @@ final class WatchdogStatus
             environment: $config->environment,
             release: $config->release,
             sendDefaultPii: $config->sendDefaultPii,
-            logCaptureLevel: $config->logCaptureLevel,
-            maxLogEventsPerRequest: $config->maxLogEventsPerRequest,
             ignoredErrorCodes: $config->ignoredErrorCodes,
             errorReportingFormEnabled: $sspConfig?->getOptionalBoolean('errorreporting', true),
         );
