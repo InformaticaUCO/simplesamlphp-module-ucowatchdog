@@ -7,6 +7,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\AuthSource;
@@ -17,6 +18,7 @@ use SimpleSAML\Error\MetadataNotFound;
 use SimpleSAML\Error\MethodNotAllowed;
 use SimpleSAML\Error\NoState;
 use SimpleSAML\Error\NotFound;
+use SimpleSAML\Error\UnserializableException;
 use SimpleSAML\Error\UserAborted;
 use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucowatchdog\SamlErrorClassifier;
@@ -84,6 +86,7 @@ final class SamlErrorClassifierTest extends TestCase
             'CONFIG' => [static fn () => new Error(ErrorCodes::CONFIG)],
             'SAML status error' => [static fn () => new SamlError('urn:oasis:names:tc:SAML:2.0:status:Responder')],
             'RuntimeException' => [static fn () => new RuntimeException('DB connection failed')],
+            'Error caused by an ignored one' => [static fn () => new Error(ErrorCodes::CONFIG, new NoState())],
         ];
     }
 
@@ -162,6 +165,104 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertSame('Responder', $ctx['tags']['saml.status']);
         $this->assertSame('AuthnFailed', $ctx['tags']['saml.sub_status']);
         $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message']);
+    }
+
+    /**
+     * @return array<string, array{callable(Throwable): Throwable}>
+     */
+    public static function causeWrappers(): array
+    {
+        return [
+            'cause' => [static fn (Throwable $e) => new Error(ErrorCodes::UNHANDLEDEXCEPTION, $e)],
+            'previous, then cause' => [
+                static fn (Throwable $e) => new RuntimeException(
+                    'Login failed',
+                    0,
+                    new Error(ErrorCodes::UNHANDLEDEXCEPTION, $e),
+                ),
+            ],
+        ];
+    }
+
+    #[DataProvider('causeWrappers')]
+    public function testExtractsSamlStatusFromCause(callable $wrap): void
+    {
+        $ctx = SamlErrorClassifier::extractContext($wrap(new SamlError(
+            'urn:oasis:names:tc:SAML:2.0:status:Responder',
+            'urn:oasis:names:tc:SAML:2.0:status:AuthnFailed',
+            'Upstream IdP failed',
+        )));
+
+        $this->assertSame('UNHANDLEDEXCEPTION', $ctx['tags']['saml.error_code']);
+        $this->assertSame('Responder', $ctx['tags']['saml.status'] ?? null);
+        $this->assertSame('AuthnFailed', $ctx['tags']['saml.sub_status'] ?? null);
+        $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message'] ?? null);
+    }
+
+    public function testExtractsAuthSourceFromCause(): void
+    {
+        $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new AuthSource('example-ldap', 'LDAP down'));
+
+        $tags = SamlErrorClassifier::extractContext($err)['tags'];
+
+        $this->assertSame('example-ldap', $tags['saml.authsource'] ?? null);
+    }
+
+    public function testExtractsSpEntityIdFromCause(): void
+    {
+        $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new MetadataNotFound('https://sp.example.org/'));
+
+        $tags = SamlErrorClassifier::extractContext($err)['tags'];
+
+        $this->assertSame('https://sp.example.org/', $tags['saml.sp_entity_id'] ?? null);
+    }
+
+    public function testScrubsSensitiveParametersOfCause(): void
+    {
+        $cause = new Error([ErrorCodes::PROCESSASSERTION, 'password' => 'supersecret', 'safe_field' => 'ok']);
+
+        $ctx = SamlErrorClassifier::extractContext(new Error(ErrorCodes::UNHANDLEDEXCEPTION, $cause));
+
+        $this->assertSame(
+            ['password' => SamlErrorClassifier::REDACTED, 'safe_field' => 'ok'],
+            $ctx['extra']['saml_parameters'] ?? null,
+        );
+    }
+
+    public function testOuterValuesWinOverThoseOfTheCause(): void
+    {
+        $cause = new SamlError('cause-status', 'cause-sub-status', 'Cause message');
+
+        $ctx = SamlErrorClassifier::extractContext(new SamlError('outer-status', null, 'Outer message', $cause));
+
+        $this->assertSame('outer-status', $ctx['tags']['saml.status']);
+        $this->assertSame('cause-sub-status', $ctx['tags']['saml.sub_status'] ?? null);
+        $this->assertSame('Outer message', $ctx['extra']['saml_status_message']);
+    }
+
+    public function testFollowsPreviousOfSimpleSamlphpErrorWithoutCause(): void
+    {
+        $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION);
+        // PHP sets it like this when an error is thrown from a finally block
+        (new ReflectionProperty(Exception::class, 'previous'))->setValue(
+            $err,
+            new SamlError('urn:oasis:names:tc:SAML:2.0:status:Responder'),
+        );
+
+        $tags = SamlErrorClassifier::extractContext($err)['tags'];
+
+        $this->assertSame('Responder', $tags['saml.status'] ?? null);
+    }
+
+    public function testCauseOutsideSimpleSamlphpAddsNothing(): void
+    {
+        $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new RuntimeException('DB connection failed'));
+
+        $this->assertInstanceOf(UnserializableException::class, $err->getCause());
+        $this->assertSame([
+            'tags' => ['exception.class' => Error::class, 'saml.error_code' => 'UNHANDLEDEXCEPTION'],
+            'extra' => [],
+        ], SamlErrorClassifier::extractContext($err));
     }
 
     public function testExtractsAuthSourceAndFallbackQuerySpEntityId(): void
