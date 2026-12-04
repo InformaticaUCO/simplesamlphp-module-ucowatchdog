@@ -40,6 +40,11 @@ $config = [
     // (ERR = 3 captures ERR, CRIT, ALERT, EMERG; lower levels are recorded as breadcrumbs)
     'log_capture_level' => \SimpleSAML\Logger::ERR,
 
+    // Cap on log-originated events per request. Sending is synchronous, so this
+    // bounds the delay a burst of errors can add; after a failed send nothing
+    // else is sent during that request.
+    'max_log_events_per_request' => 5,
+
     // SAML/SSP error codes treated as client noise (not sent)
     'ignored_error_codes' => $ignoredErrorCodes,
 

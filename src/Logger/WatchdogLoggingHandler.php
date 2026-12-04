@@ -21,8 +21,12 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
 {
     private LoggingHandlerInterface $innerHandler;
 
+    private LogLineParser $parser;
+
     public function __construct(Configuration $config, ?LoggingHandlerInterface $innerHandler = null)
     {
+        $this->parser = new LogLineParser();
+
         WatchdogReporter::init();
 
         if ($innerHandler !== null) {
@@ -40,12 +44,16 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         $this->innerHandler->log($level, $string);
 
         // Forward breadcrumbs / error-level entries to GlitchTip/Sentry
-        WatchdogReporter::handleLog($level, $string);
+        $entry = $this->parser->parse($string);
+        if (!$entry['stat']) {
+            WatchdogReporter::handleLog($level, $entry['message'], $entry['trackId']);
+        }
     }
 
     public function setLogFormat(string $format): void
     {
         $this->innerHandler->setLogFormat($format);
+        $this->parser->setFormat($format);
     }
 
     private function createInnerHandler(string $handler, Configuration $config): LoggingHandlerInterface

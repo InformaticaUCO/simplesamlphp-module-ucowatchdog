@@ -101,6 +101,7 @@ final class DiagnosticsController
             'send_default_pii' => $watchdogConfig->sendDefaultPii,
             'inner_logging_handler' => $watchdogConfig->innerLoggingHandler,
             'log_capture_level' => $watchdogConfig->logCaptureLevel,
+            'max_log_events_per_request' => $watchdogConfig->maxLogEventsPerRequest,
             'ignored_error_codes' => $watchdogConfig->ignoredErrorCodes,
             'errorreporting_form_enabled' => $this->config->getOptionalBoolean('errorreporting', true),
         ];
