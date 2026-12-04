@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\SimpleSAML\Module\ucowatchdog;
+
+use PHPUnit\Framework\TestCase;
+use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
+
+final class WatchdogConfigTest extends TestCase
+{
+    public function testDefaultsWhenEmpty(): void
+    {
+        $config = WatchdogConfig::fromArray([]);
+
+        $this->assertFalse($config->isEnabled());
+        $this->assertSame('', $config->dsn);
+        $this->assertSame('production', $config->environment);
+        $this->assertNull($config->release);
+        $this->assertSame(0.0, $config->tracesSampleRate);
+        $this->assertFalse($config->sendDefaultPii);
+        $this->assertSame(3.0, $config->httpTimeout);
+        $this->assertSame(2.0, $config->httpConnectTimeout);
+        $this->assertSame('file', $config->innerLoggingHandler);
+        $this->assertSame(3, $config->logCaptureLevel);
+        $this->assertSame(WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES, $config->ignoredErrorCodes);
+    }
+
+    public function testFromArrayParsesCustomValues(): void
+    {
+        $config = WatchdogConfig::fromArray([
+            'dsn' => '  https://key@glitchtip.example.org/1  ',
+            'environment' => 'staging',
+            'release' => 'idp@2.5.0',
+            'traces_sample_rate' => '0.25',
+            'send_default_pii' => true,
+            'http_timeout' => 5.0,
+            'http_connect_timeout' => 1.5,
+            'inner_logging_handler' => 'syslog',
+            'log_capture_level' => 2,
+            'ignored_error_codes' => ['nostate', ' custom_noise ', ''],
+            'ignored_exceptions' => ['\\RuntimeException', ''],
+        ]);
+
+        $this->assertTrue($config->isEnabled());
+        $this->assertSame('https://key@glitchtip.example.org/1', $config->dsn);
+        $this->assertSame('staging', $config->environment);
+        $this->assertSame('idp@2.5.0', $config->release);
+        $this->assertSame(0.25, $config->tracesSampleRate);
+        $this->assertTrue($config->sendDefaultPii);
+        $this->assertSame(5.0, $config->httpTimeout);
+        $this->assertSame(1.5, $config->httpConnectTimeout);
+        $this->assertSame('syslog', $config->innerLoggingHandler);
+        $this->assertSame(2, $config->logCaptureLevel);
+        $this->assertSame(['NOSTATE', 'CUSTOM_NOISE'], $config->ignoredErrorCodes);
+        $this->assertSame(['RuntimeException'], $config->ignoredExceptions);
+    }
+}

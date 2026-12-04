@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucowatchdog;
+
+use Throwable;
+
+/**
+ * Classifies SimpleSAMLphp / SAML exceptions, decides whether they are
+ * expected client noise, extracts SAML tags/context, and scrubs sensitive data.
+ */
+final class SamlErrorClassifier
+{
+    public const REDACTED = '[Filtered]';
+
+    public static function shouldIgnore(Throwable $exception, WatchdogConfig $config): bool
+    {
+        foreach ($config->ignoredExceptions as $ignoredClass) {
+            if ($exception::class === $ignoredClass || is_a($exception, $ignoredClass)) {
+                return true;
+            }
+        }
+
+        $errorCode = self::extractErrorCode($exception);
+        if ($errorCode !== null && in_array(strtoupper($errorCode), $config->ignoredErrorCodes, true)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Extract structured SAML tags and extra context from an exception chain.
+     *
+     * @param array<string, mixed> $queryParams Optional query parameters (e.g. $_GET) for safe SP hints
+     * @return array{tags: array<string, string>, extra: array<string, mixed>}
+     */
+    public static function extractContext(Throwable $exception, ?string $trackId = null, array $queryParams = []): array
+    {
+        $tags = [
+            'exception.class' => $exception::class,
+        ];
+        $extra = [];
+
+        if ($trackId !== null && $trackId !== '' && $trackId !== '_NOTRACKIDYET_') {
+            $tags['track_id'] = $trackId;
+        }
+
+        $current = $exception;
+        $depth = 0;
+        while ($current !== null && $depth < 5) {
+            $errorCode = self::extractErrorCode($current);
+            if ($errorCode !== null && !isset($tags['saml.error_code'])) {
+                $tags['saml.error_code'] = $errorCode;
+            }
+
+            if (method_exists($current, 'getParameters')) {
+                $params = $current->getParameters();
+                if (is_array($params) && $params !== []) {
+                    $sanitized = self::scrubArray($params);
+                    if (!isset($extra['saml_parameters'])) {
+                        $extra['saml_parameters'] = $sanitized;
+                    }
+                    $spEntityId = self::extractEntityIdFromParams($params);
+                    if ($spEntityId !== null && !isset($tags['saml.sp_entity_id'])) {
+                        $tags['saml.sp_entity_id'] = $spEntityId;
+                    }
+                }
+            }
+
+            if (method_exists($current, 'getAuthSource')) {
+                $authSource = $current->getAuthSource();
+                if (is_string($authSource) && $authSource !== '' && !isset($tags['saml.authsource'])) {
+                    $tags['saml.authsource'] = $authSource;
+                }
+            }
+
+            if (method_exists($current, 'getStatus')) {
+                $status = $current->getStatus();
+                if (is_string($status) && $status !== '' && !isset($tags['saml.status'])) {
+                    $tags['saml.status'] = self::shortenSamlStatus($status);
+                }
+            }
+            if (method_exists($current, 'getSubStatus')) {
+                $subStatus = $current->getSubStatus();
+                if (is_string($subStatus) && $subStatus !== '' && !isset($tags['saml.sub_status'])) {
+                    $tags['saml.sub_status'] = self::shortenSamlStatus($subStatus);
+                }
+            }
+            if (method_exists($current, 'getStatusMessage')) {
+                $statusMessage = $current->getStatusMessage();
+                if (is_string($statusMessage) && $statusMessage !== '' && !isset($extra['saml_status_message'])) {
+                    $extra['saml_status_message'] = $statusMessage;
+                }
+            }
+
+            $current = $current->getPrevious();
+            $depth++;
+        }
+
+        if (!isset($tags['saml.sp_entity_id'])) {
+            foreach (['spentityid', 'spEntityId', 'entityID', 'EntityID'] as $key) {
+                if (isset($queryParams[$key]) && is_string($queryParams[$key]) && trim($queryParams[$key]) !== '') {
+                    $tags['saml.sp_entity_id'] = trim($queryParams[$key]);
+                    break;
+                }
+            }
+        }
+
+        return [
+            'tags' => $tags,
+            'extra' => $extra,
+        ];
+    }
+
+    public static function extractErrorCode(Throwable $exception): ?string
+    {
+        if (method_exists($exception, 'getErrorCode')) {
+            $code = $exception->getErrorCode();
+            if (is_string($code) && $code !== '') {
+                return $code;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Scrub sensitive values recursively from an associative array.
+     *
+     * @param array<mixed> $data
+     * @return array<mixed>
+     */
+    public static function scrubArray(array $data): array
+    {
+        $result = [];
+        foreach ($data as $key => $value) {
+            if (is_string($key) && self::isSensitiveKey($key)) {
+                $result[$key] = self::REDACTED;
+                continue;
+            }
+
+            if (is_array($value)) {
+                $result[$key] = self::scrubArray($value);
+            } else {
+                $result[$key] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    public static function isSensitiveKey(string $key): bool
+    {
+        $normalized = strtolower(trim($key, " \t\n\r\0\x0B%"));
+        foreach (WatchdogConfig::SENSITIVE_KEYS as $sensitive) {
+            if ($normalized === $sensitive || str_contains($normalized, $sensitive)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Extract SimpleSAMLphp track ID from a formatted log line like:
+     * "Dec  3 14:00:00 simplesamlphp ERR [a1b2c3d4e5] Something failed"
+     */
+    public static function extractTrackIdFromLogLine(string $logLine): ?string
+    {
+        if (preg_match('/\[([A-Za-z0-9]{6,20})\]/', $logLine, $matches) === 1) {
+            return $matches[1];
+        }
+
+        return null;
+    }
+
+    public static function isStatLogLine(string $logLine): bool
+    {
+        return str_contains($logLine, ' STAT [');
+    }
+
+    /**
+     * @param array<mixed> $params
+     */
+    private static function extractEntityIdFromParams(array $params): ?string
+    {
+        foreach (['%ENTITYID%', 'ENTITYID', '%SP%', 'SP', '%IDP%', 'IDP'] as $key) {
+            if (isset($params[$key]) && is_string($params[$key]) && trim($params[$key]) !== '') {
+                return trim($params[$key]);
+            }
+        }
+
+        return null;
+    }
+
+    private static function shortenSamlStatus(string $status): string
+    {
+        $prefix = 'urn:oasis:names:tc:SAML:2.0:status:';
+        if (str_starts_with($status, $prefix)) {
+            return substr($status, strlen($prefix));
+        }
+
+        return $status;
+    }
+}

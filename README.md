@@ -1,1 +1,91 @@
-# simplesamlphp-module-ucowatchdog
+# SimpleSAMLphp Watchdog Module (`ucowatchdog`)
+
+A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **Sentry** (via the official `sentry/sentry` v4 PHP SDK), tailored for SAML Identity Providers and Service Providers.
+
+## Features
+
+- **SAML-aware exception capture (`hook_exception_handler`)**:
+  - Automatically tags events with `saml.error_code`, `saml.status`, `saml.sub_status`, `saml.sp_entity_id`, `saml.authsource`, and `track_id` (matching the tracking ID shown on SimpleSAMLphp's error page).
+- **Logging handler decorator (`WatchdogLoggingHandler`)**:
+  - Wraps your primary SimpleSAMLphp logging handler (`file`, `syslog`, `errorlog`, `stderr`, or custom) without altering local log files.
+  - Records preceding log entries as breadcrumbs and forwards `ERR`/`CRIT`/`ALERT`/`EMERG` messages.
+  - Deduplicates exception logs emitted by `SimpleSAML\Error\Error::show()`.
+  - Keeps PHP fatal shutdown error capture enabled while avoiding duplicate exception/warning captures.
+- **Configurable SAML client-noise filter**:
+  - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
+- **Privacy-first defaults**:
+  - `send_default_pii => false`, short HTTP timeouts (`2s` connect / `3s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLRequest`, `SAMLResponse`, etc.).
+- **Built-in Admin UI diagnostics**:
+  - Adds a link under **Admin → Configuration** (`hook_configpage`) and a configuration status check (`hook_sanitycheck`).
+  - Provides an admin-only diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to inspect active configuration (without exposing the DSN) and trigger test SAML errors, unhandled exceptions, error logs, or ignored errors.
+
+## Requirements
+
+- PHP `>= 8.2` with `ext-curl`, `ext-json`, `ext-mbstring`
+- SimpleSAMLphp `^2.5`
+
+## Installation
+
+```bash
+composer require informaticauco/simplesamlphp-module-ucowatchdog
+```
+
+Copy the configuration template to your SimpleSAMLphp `config/` directory:
+
+```bash
+cp vendor/simplesamlphp/simplesamlphp/modules/ucowatchdog/config-templates/module_ucowatchdog.php config/module_ucowatchdog.php
+```
+
+## Configuration
+
+### 1. Environment variables (standard)
+
+```dotenv
+SENTRY_DSN=https://<key>@glitchtip.example.org/<project_id>
+SENTRY_ENVIRONMENT=production
+SENTRY_RELEASE=my-idp@1.0.0
+SENTRY_TRACES_SAMPLE_RATE=0.0
+# Optional comma-separated override of ignored SAML error codes:
+# SENTRY_IGNORED_ERROR_CODES=NOSTATE,NOTFOUND,NOTFOUNDREASON,METHODNOTALLOWED,USERABORTED,WRONGUSERPASS
+```
+
+When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module stays inactive with zero overhead.
+
+### 2. Enable in `config/config.php`
+
+```php
+// Enable the module
+'module.enable' => [
+    // ...
+    'ucowatchdog' => true,
+],
+
+// Use WatchdogLoggingHandler (delegates to 'file' by default, configurable in module_ucowatchdog.php)
+'logging.handler' => \SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler::class,
+
+// Optional: hide the email error report form when GlitchTip/Sentry is configured
+'errorreporting' => empty(getenv('SENTRY_DSN')),
+```
+
+## Diagnostics & Verification
+
+1. Log in as a SimpleSAMLphp administrator.
+2. Open **Admin → Configuration** — you will see:
+   - A sanity check line showing whether Watchdog reporting is enabled.
+   - A **Watchdog error reporting diagnostics** link under the configuration tools.
+3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings (or append `?format=json`) and trigger test events:
+   - **SAML Error (`MetadataNotFound`)**: verifies SAML tags, `track_id`, and error page rendering.
+   - **Unhandled PHP Exception**: verifies uncaught exception reporting with breadcrumbs.
+   - **Logger Error**: verifies `WatchdogLoggingHandler` forwarding.
+   - **Ignored Client Error (`NoState`)**: verifies the noise filter suppresses client noise.
+
+## Development & Testing
+
+```bash
+composer install
+vendor/bin/phpunit
+```
+
+## License
+
+EUPL-1.2 — see [LICENSE](LICENSE).

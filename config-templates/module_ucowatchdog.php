@@ -1,0 +1,48 @@
+<?php
+
+/**
+ * Configuration template for the ucowatchdog module (GlitchTip / Sentry SDK).
+ *
+ * Copy this file to your SimpleSAMLphp config directory as `module_ucowatchdog.php`.
+ * When `dsn` (or `SENTRY_DSN`) is empty, the module stays inactive and the
+ * logging handler delegates directly to the configured inner handler.
+ */
+
+$ignoredCodesEnv = getenv('SENTRY_IGNORED_ERROR_CODES');
+$ignoredErrorCodes = ($ignoredCodesEnv !== false && trim($ignoredCodesEnv) !== '')
+    ? array_values(array_filter(array_map('trim', explode(',', $ignoredCodesEnv))))
+    : \SimpleSAML\Module\ucowatchdog\WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES;
+
+$config = [
+    // GlitchTip or Sentry DSN (empty = disabled)
+    'dsn' => (string) (getenv('SENTRY_DSN') ?: ''),
+
+    // Environment name reported with events (e.g. production, staging, development)
+    'environment' => (string) (getenv('SENTRY_ENVIRONMENT') ?: 'production'),
+
+    // Optional release identifier (e.g. my-idp@1.2.3)
+    'release' => getenv('SENTRY_RELEASE') ?: null,
+
+    // Performance tracing sample rate (0.0 disables tracing)
+    'traces_sample_rate' => (float) (getenv('SENTRY_TRACES_SAMPLE_RATE') ?: 0.0),
+
+    // Keep PII disabled by default on an Identity Provider
+    'send_default_pii' => false,
+
+    // Short HTTP timeouts so an unreachable collector never stalls authentication
+    'http_timeout' => 3.0,
+    'http_connect_timeout' => 2.0,
+
+    // Inner SimpleSAMLphp logging handler ('file', 'syslog', 'errorlog', 'stderr', or FQCN)
+    'inner_logging_handler' => 'file',
+
+    // Minimum SimpleSAML\Logger level forwarded as standalone messages
+    // (ERR = 3 captures ERR, CRIT, ALERT, EMERG; lower levels are recorded as breadcrumbs)
+    'log_capture_level' => \SimpleSAML\Logger::ERR,
+
+    // SAML/SSP error codes treated as client noise (not sent)
+    'ignored_error_codes' => $ignoredErrorCodes,
+
+    // Additional exception classes to ignore
+    'ignored_exceptions' => \SimpleSAML\Module\ucowatchdog\WatchdogConfig::DEFAULT_IGNORED_EXCEPTIONS,
+];

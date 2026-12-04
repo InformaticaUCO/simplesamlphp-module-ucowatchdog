@@ -1,0 +1,123 @@
+{% set pagetitle = 'Watchdog Error Reporting Diagnostics' %}
+{% extends "base.twig" %}
+
+{% block content %}
+    <h2>{{ pagetitle }}</h2>
+
+    {% if flash is not null %}
+        <div class="message-box">
+            <strong>{{ flash.type|upper }}:</strong> {{ flash.message }}
+        </div>
+    {% endif %}
+
+    <h3>Current Configuration Status</h3>
+    <table class="pure-table pure-table-bordered" style="width: 100%; margin-bottom: 1.5rem;">
+        <tbody>
+            <tr>
+                <th style="width: 35%; text-align: left;">Reporting active</th>
+                <td>
+                    {% if status.enabled %}
+                        <strong style="color: #1b5e20;">Enabled</strong> (DSN configured &amp; SDK loaded)
+                    {% else %}
+                        <strong style="color: #b71c1c;">Disabled</strong> (set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Environment</th>
+                <td><code>{{ status.environment }}</code></td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Release</th>
+                <td>{% if status.release %}<code>{{ status.release }}</code>{% else %}<em>not set</em>{% endif %}</td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Traces sample rate</th>
+                <td><code>{{ status.traces_sample_rate }}</code></td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Send default PII</th>
+                <td><code>{{ status.send_default_pii ? 'true' : 'false' }}</code></td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Inner logging handler</th>
+                <td><code>{{ status.inner_logging_handler }}</code></td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Email error report form (<code>errorreporting</code>)</th>
+                <td><code>{{ status.errorreporting_form_enabled ? 'enabled' : 'disabled' }}</code></td>
+            </tr>
+            <tr>
+                <th style="text-align: left;">Ignored SAML error codes</th>
+                <td>
+                    {% if status.ignored_error_codes is not empty %}
+                        {% for code in status.ignored_error_codes %}
+                            <code>{{ code }}</code>{% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                    {% else %}
+                        <em>none</em>
+                    {% endif %}
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <p style="margin-bottom: 1.5rem;">
+        <a href="{{ jsonStatusUrl }}" class="pure-button">View status as JSON</a>
+    </p>
+
+    <h3>Trigger Diagnostic Events</h3>
+    <p>Use the actions below to verify that errors reach your GlitchTip / Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests will display the standard SimpleSAMLphp error page.</p>
+
+    <table class="pure-table pure-table-bordered" style="width: 100%; margin-top: 1rem;">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Expected Behaviour</th>
+                <th style="width: 180px;">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>SAML Error (<code>MetadataNotFound</code>)</strong></td>
+                <td>Displays the SimpleSAMLphp error page and sends an event tagged with <code>saml.error_code=METADATANOTFOUND</code>, <code>saml.sp_entity_id</code>, and <code>track_id</code>.</td>
+                <td>
+                    <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="type" value="saml">
+                        <button type="submit" class="pure-button pure-button-red">Trigger SAML error</button>
+                    </form>
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Unhandled PHP Exception (<code>RuntimeException</code>)</strong></td>
+                <td>Displays the SimpleSAMLphp error page and sends an uncaught <code>RuntimeException</code> with full stack trace and preceding breadcrumb.</td>
+                <td>
+                    <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="type" value="exception">
+                        <button type="submit" class="pure-button pure-button-red">Trigger exception</button>
+                    </form>
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Logger Error (<code>Logger::error()</code>)</strong></td>
+                <td>Writes to the normal log file and forwards an <code>ERR</code> message to GlitchTip/Sentry without leaving this page.</td>
+                <td>
+                    <form method="post" action="{{ triggerUrl }}">
+                        <input type="hidden" name="type" value="log">
+                        <button type="submit" class="pure-button pure-button-primary">Send log error</button>
+                    </form>
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Ignored Client Error (<code>NoState</code>)</strong></td>
+                <td>Displays the <code>NOSTATE</code> error page, but should <strong>NOT</strong> be sent to GlitchTip/Sentry when <code>NOSTATE</code> is in <code>ignored_error_codes</code>.</td>
+                <td>
+                    <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="type" value="ignored">
+                        <button type="submit" class="pure-button">Trigger ignored error</button>
+                    </form>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+{% endblock %}

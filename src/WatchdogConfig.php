@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucowatchdog;
+
+/**
+ * Configuration value object for the ucowatchdog module.
+ */
+final class WatchdogConfig
+{
+    /** @var string[] */
+    public const DEFAULT_IGNORED_ERROR_CODES = [
+        'NOSTATE',
+        'NOTFOUND',
+        'NOTFOUNDREASON',
+        'METHODNOTALLOWED',
+        'USERABORTED',
+        'WRONGUSERPASS',
+    ];
+
+    /** @var string[] */
+    public const DEFAULT_IGNORED_EXCEPTIONS = [
+        'Symfony\\Component\\HttpKernel\\Exception\\MethodNotAllowedHttpException',
+        'SimpleSAML\\Error\\InvalidCredential',
+        'SimpleSAML\\Error\\UserAborted',
+        'SimpleSAML\\Error\\NoState',
+        'SimpleSAML\\Error\\NotFound',
+        'SimpleSAML\\Error\\MethodNotAllowed',
+    ];
+
+    /** @var string[] */
+    public const SENSITIVE_KEYS = [
+        'password',
+        'passwd',
+        'pass',
+        'secret',
+        'token',
+        'authorization',
+        'cookie',
+        'set-cookie',
+        'samlrequest',
+        'samlresponse',
+        'php_auth_pw',
+        'simplesamlsessionid',
+        'simplesamlauthtoken',
+        'state',
+        'authstate',
+    ];
+
+    /**
+     * @param string[] $ignoredErrorCodes
+     * @param string[] $ignoredExceptions
+     */
+    public function __construct(
+        public readonly string $dsn = '',
+        public readonly string $environment = 'production',
+        public readonly ?string $release = null,
+        public readonly float $tracesSampleRate = 0.0,
+        public readonly bool $sendDefaultPii = false,
+        public readonly float $httpTimeout = 3.0,
+        public readonly float $httpConnectTimeout = 2.0,
+        public readonly string $innerLoggingHandler = 'file',
+        public readonly int $logCaptureLevel = 3, // SimpleSAML\Logger::ERR
+        public readonly array $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES,
+        public readonly array $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS,
+    ) {
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     */
+    public static function fromArray(array $raw): self
+    {
+        $dsn = isset($raw['dsn']) && is_string($raw['dsn']) ? trim($raw['dsn']) : '';
+        $environment = isset($raw['environment']) && is_string($raw['environment']) && trim($raw['environment']) !== ''
+            ? trim($raw['environment'])
+            : 'production';
+        $release = isset($raw['release']) && is_string($raw['release']) && trim($raw['release']) !== ''
+            ? trim($raw['release'])
+            : null;
+        $tracesSampleRate = isset($raw['traces_sample_rate']) && is_numeric($raw['traces_sample_rate'])
+            ? (float) $raw['traces_sample_rate']
+            : 0.0;
+        $sendDefaultPii = isset($raw['send_default_pii']) ? (bool) $raw['send_default_pii'] : false;
+        $httpTimeout = isset($raw['http_timeout']) && is_numeric($raw['http_timeout'])
+            ? (float) $raw['http_timeout']
+            : 3.0;
+        $httpConnectTimeout = isset($raw['http_connect_timeout']) && is_numeric($raw['http_connect_timeout'])
+            ? (float) $raw['http_connect_timeout']
+            : 2.0;
+        $innerLoggingHandler = isset($raw['inner_logging_handler']) && is_string($raw['inner_logging_handler']) && trim($raw['inner_logging_handler']) !== ''
+            ? trim($raw['inner_logging_handler'])
+            : 'file';
+        $logCaptureLevel = isset($raw['log_capture_level']) && is_int($raw['log_capture_level'])
+            ? $raw['log_capture_level']
+            : 3;
+
+        $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES;
+        if (array_key_exists('ignored_error_codes', $raw) && is_array($raw['ignored_error_codes'])) {
+            $ignoredErrorCodes = array_values(array_filter(
+                array_map(static fn (mixed $v): string => is_string($v) ? strtoupper(trim($v)) : '', $raw['ignored_error_codes']),
+                static fn (string $v): bool => $v !== '',
+            ));
+        }
+
+        $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS;
+        if (array_key_exists('ignored_exceptions', $raw) && is_array($raw['ignored_exceptions'])) {
+            $ignoredExceptions = array_values(array_filter(
+                array_map(static fn (mixed $v): string => is_string($v) ? ltrim(trim($v), '\\') : '', $raw['ignored_exceptions']),
+                static fn (string $v): bool => $v !== '',
+            ));
+        }
+
+        return new self(
+            dsn: $dsn,
+            environment: $environment,
+            release: $release,
+            tracesSampleRate: $tracesSampleRate,
+            sendDefaultPii: $sendDefaultPii,
+            httpTimeout: $httpTimeout,
+            httpConnectTimeout: $httpConnectTimeout,
+            innerLoggingHandler: $innerLoggingHandler,
+            logCaptureLevel: $logCaptureLevel,
+            ignoredErrorCodes: $ignoredErrorCodes,
+            ignoredExceptions: $ignoredExceptions,
+        );
+    }
+
+    public function isEnabled(): bool
+    {
+        return $this->dsn !== '';
+    }
+}
