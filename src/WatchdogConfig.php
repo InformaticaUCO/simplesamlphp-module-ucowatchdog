@@ -81,27 +81,17 @@ final class WatchdogConfig
         $release = isset($raw['release']) && is_string($raw['release']) && trim($raw['release']) !== ''
             ? trim($raw['release'])
             : null;
-        $sendDefaultPii = isset($raw['send_default_pii']) ? (bool) $raw['send_default_pii'] : false;
-        $httpTimeout = isset($raw['http_timeout']) && is_numeric($raw['http_timeout'])
-            ? (float) $raw['http_timeout']
-            : 2.0;
-        $httpConnectTimeout = isset($raw['http_connect_timeout']) && is_numeric($raw['http_connect_timeout'])
-            ? (float) $raw['http_connect_timeout']
-            : 1.0;
+        $sendDefaultPii = self::toBool($raw['send_default_pii'] ?? null, false);
+        $httpTimeout = self::toFloat($raw['http_timeout'] ?? null, 2.0);
+        $httpConnectTimeout = self::toFloat($raw['http_connect_timeout'] ?? null, 1.0);
         // An invalid value is kept so that WatchdogLoggingHandler rejects it
         $innerLoggingHandler = $raw['inner_logging_handler'] ?? 'file';
         $innerLoggingHandler = is_string($innerLoggingHandler)
             ? trim($innerLoggingHandler)
             : (string) json_encode($innerLoggingHandler);
-        $logCaptureLevel = isset($raw['log_capture_level']) && is_int($raw['log_capture_level'])
-            ? $raw['log_capture_level']
-            : 3;
-        $maxLogEventsPerRequest = isset($raw['max_log_events_per_request']) && is_int($raw['max_log_events_per_request'])
-            ? max(0, $raw['max_log_events_per_request'])
-            : 5;
-        $breakerTtl = isset($raw['breaker_ttl']) && is_int($raw['breaker_ttl'])
-            ? max(0, $raw['breaker_ttl'])
-            : 60;
+        $logCaptureLevel = self::toInt($raw['log_capture_level'] ?? null, 3);
+        $maxLogEventsPerRequest = max(0, self::toInt($raw['max_log_events_per_request'] ?? null, 5));
+        $breakerTtl = max(0, self::toInt($raw['breaker_ttl'] ?? null, 60));
         $breakerDir = isset($raw['breaker_dir']) && is_string($raw['breaker_dir']) && trim($raw['breaker_dir']) !== ''
             ? trim($raw['breaker_dir'])
             : null;
@@ -142,6 +132,24 @@ final class WatchdogConfig
     public function isEnabled(): bool
     {
         return $this->dsn !== '';
+    }
+
+    private static function toBool(mixed $value, bool $default): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
+    }
+
+    private static function toInt(mixed $value, int $default): int
+    {
+        // filter_var() alone would also accept true and 2.0
+        $int = is_int($value) || is_string($value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+
+        return $int === false ? $default : $int;
+    }
+
+    private static function toFloat(mixed $value, float $default): float
+    {
+        return is_numeric($value) ? (float) $value : $default;
     }
 
     /**
