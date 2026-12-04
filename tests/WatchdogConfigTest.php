@@ -23,6 +23,7 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame(2.0, $config->httpConnectTimeout);
         $this->assertSame('file', $config->innerLoggingHandler);
         $this->assertSame(3, $config->logCaptureLevel);
+        $this->assertSame(5, $config->maxLogEventsPerRequest);
         $this->assertSame(WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES, $config->ignoredErrorCodes);
     }
 

@@ -164,24 +164,6 @@ final class SamlErrorClassifier
     }
 
     /**
-     * Extract SimpleSAMLphp track ID from a formatted log line like:
-     * "Dec  3 14:00:00 simplesamlphp ERR [a1b2c3d4e5] Something failed"
-     */
-    public static function extractTrackIdFromLogLine(string $logLine): ?string
-    {
-        if (preg_match('/\[([A-Za-z0-9]{6,20})\]/', $logLine, $matches) === 1) {
-            return $matches[1];
-        }
-
-        return null;
-    }
-
-    public static function isStatLogLine(string $logLine): bool
-    {
-        return str_contains($logLine, ' STAT [');
-    }
-
-    /**
      * @param array<mixed> $params
      */
     private static function extractEntityIdFromParams(array $params): ?string

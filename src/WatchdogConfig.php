@@ -62,6 +62,7 @@ final class WatchdogConfig
         public readonly float $httpConnectTimeout = 2.0,
         public readonly string $innerLoggingHandler = 'file',
         public readonly int $logCaptureLevel = 3, // SimpleSAML\Logger::ERR
+        public readonly int $maxLogEventsPerRequest = 5,
         public readonly array $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES,
         public readonly array $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS,
     ) {
@@ -95,6 +96,9 @@ final class WatchdogConfig
         $logCaptureLevel = isset($raw['log_capture_level']) && is_int($raw['log_capture_level'])
             ? $raw['log_capture_level']
             : 3;
+        $maxLogEventsPerRequest = isset($raw['max_log_events_per_request']) && is_int($raw['max_log_events_per_request'])
+            ? max(0, $raw['max_log_events_per_request'])
+            : 5;
 
         $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES;
         if (array_key_exists('ignored_error_codes', $raw) && is_array($raw['ignored_error_codes'])) {
@@ -122,6 +126,7 @@ final class WatchdogConfig
             httpConnectTimeout: $httpConnectTimeout,
             innerLoggingHandler: $innerLoggingHandler,
             logCaptureLevel: $logCaptureLevel,
+            maxLogEventsPerRequest: $maxLogEventsPerRequest,
             ignoredErrorCodes: $ignoredErrorCodes,
             ignoredExceptions: $ignoredExceptions,
         );

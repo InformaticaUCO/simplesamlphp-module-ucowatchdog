@@ -121,16 +121,6 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertArrayNotHasKey('track_id', $ctx['tags']);
     }
 
-    public function testParsesTrackIdAndDetectsStatLines(): void
-    {
-        $errLine = 'Dec  3 14:00:00 simplesamlphp ERR [9f8e7d6c5b] Failed to bind LDAP';
-        $statLine = 'Dec  3 14:00:00 simplesamlphp NOTICE STAT [9f8e7d6c5b] saml20-idp-SSO ...';
-
-        $this->assertSame('9f8e7d6c5b', SamlErrorClassifier::extractTrackIdFromLogLine($errLine));
-        $this->assertFalse(SamlErrorClassifier::isStatLogLine($errLine));
-        $this->assertTrue(SamlErrorClassifier::isStatLogLine($statLine));
-    }
-
     public function testScrubsNestedSensitiveKeys(): void
     {
         $scrubbed = SamlErrorClassifier::scrubArray([

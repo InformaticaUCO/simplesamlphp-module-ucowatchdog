@@ -53,12 +53,12 @@ final class WatchdogLoggingHandlerTest extends TestCase
         $handler = new WatchdogLoggingHandler($config, $inner);
 
         $handler->setLogFormat('%date %level %msg');
-        $handler->log(Logger::ERR, 'Dec  4 08:00:00 simplesamlphp ERR [abcdef1234] Boom');
+        $handler->log(Logger::ERR, '%date %level Boom');
 
         $this->assertSame('%date %level %msg', $inner->format);
         $this->assertCount(1, $inner->entries);
         $this->assertSame(Logger::ERR, $inner->entries[0]['level']);
-        $this->assertSame('Dec  4 08:00:00 simplesamlphp ERR [abcdef1234] Boom', $inner->entries[0]['message']);
+        $this->assertSame('%date %level Boom', $inner->entries[0]['message']);
     }
 
     public function testHandleExceptionSetsDeduplicationFlagEvenWhenDisabled(): void

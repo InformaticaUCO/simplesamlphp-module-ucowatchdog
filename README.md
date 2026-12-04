@@ -9,6 +9,8 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 - **Logging handler decorator (`WatchdogLoggingHandler`)**:
   - Wraps your primary SimpleSAMLphp logging handler (`file`, `syslog`, `errorlog`, `stderr`, or custom) without altering local log files.
   - Records preceding log entries as breadcrumbs and forwards `ERR`/`CRIT`/`ALERT`/`EMERG` messages.
+  - Sends each logged error as one event: the backtrace SimpleSAMLphp logs line by line is attached to it, and the message is sent without date/track ID prefix so occurrences group into one issue.
+  - Caps log events per request (`max_log_events_per_request`, default `5`) and stops sending for the rest of the request after a failed send, so an unreachable collector costs at most one timeout.
   - Deduplicates exception logs emitted by `SimpleSAML\Error\Error::show()`.
   - Keeps PHP fatal shutdown error capture enabled while avoiding duplicate exception/warning captures.
 - **Configurable SAML client-noise filter**:

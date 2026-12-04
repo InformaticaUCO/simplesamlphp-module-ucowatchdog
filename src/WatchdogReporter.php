@@ -10,8 +10,10 @@ use Sentry\Integration\ErrorListenerIntegration;
 use Sentry\Integration\ExceptionListenerIntegration;
 use Sentry\Severity;
 use Sentry\State\Scope;
+use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
+use SimpleSAML\Module\ucowatchdog\Logger\LogLineParser;
 use SimpleSAML\Session;
 use Throwable;
 
@@ -44,7 +46,26 @@ final class WatchdogReporter
      */
     private static bool $inReporterCall = false;
 
-    public static function init(?WatchdogConfig $overrideConfig = null): void
+    /**
+     * Error-level log entry waiting for its backtrace lines before being sent.
+     *
+     * @var array{level: int, message: string, trackId: ?string, backtrace: string[]}|null
+     */
+    private static ?array $pendingLog = null;
+
+    private static int $logEventsSent = 0;
+
+    /**
+     * Once a send fails, stop sending for the rest of the request so an
+     * unreachable collector costs a single timeout.
+     */
+    private static bool $transportFailed = false;
+
+    private static bool $shutdownFlushRegistered = false;
+
+    private const MAX_BACKTRACE_LINES = 100;
+
+    public static function init(?WatchdogConfig $overrideConfig = null, ?TransportInterface $transport = null): void
     {
         if (self::$initialized) {
             return;
@@ -87,6 +108,9 @@ final class WatchdogReporter
 
             if ($config->release !== null) {
                 $options['release'] = $config->release;
+            }
+            if ($transport !== null) {
+                $options['transport'] = $transport;
             }
 
             init($options);
@@ -131,8 +155,10 @@ final class WatchdogReporter
             return;
         }
 
+        self::flushPendingLog();
+
         $config = self::getConfig();
-        if (SamlErrorClassifier::shouldIgnore($exception, $config)) {
+        if (self::$transportFailed || SamlErrorClassifier::shouldIgnore($exception, $config)) {
             return;
         }
 
@@ -150,7 +176,7 @@ final class WatchdogReporter
                     $scope->setContext('saml', $context['extra']);
                 }
 
-                captureException($exception);
+                self::recordSendResult(captureException($exception) !== null);
             });
         } catch (Throwable) {
             // Never disrupt SimpleSAMLphp's error page rendering
@@ -160,49 +186,66 @@ final class WatchdogReporter
     }
 
     /**
-     * Called from WatchdogLoggingHandler::log().
+     * Called from WatchdogLoggingHandler::log() with the raw (unformatted) message.
      */
-    public static function handleLog(int $level, string $formattedMessage): void
+    public static function handleLog(int $level, string $message, ?string $trackId = null): void
     {
         if (!self::isEnabled() || self::$inReporterCall) {
             return;
         }
 
-        if (SamlErrorClassifier::isStatLogLine($formattedMessage)) {
+        if (LogLineParser::isBacktraceLine($message)) {
+            if (self::$pendingLog !== null && count(self::$pendingLog['backtrace']) < self::MAX_BACKTRACE_LINES) {
+                self::$pendingLog['backtrace'][] = $message;
+            }
             return;
         }
 
-        $config = self::getConfig();
+        self::flushPendingLog();
 
-        self::$inReporterCall = true;
-        try {
-            $breadcrumbLevel = self::mapBreadcrumbLevel($level);
-            if ($breadcrumbLevel !== null) {
-                addBreadcrumb(new Breadcrumb(
-                    $breadcrumbLevel,
-                    Breadcrumb::TYPE_DEFAULT,
-                    'simplesamlphp',
-                    $formattedMessage,
-                ));
-            }
-
-            if ($level <= $config->logCaptureLevel && !self::$exceptionHandled) {
-                $severity = self::mapSeverity($level);
-                $trackId = SamlErrorClassifier::extractTrackIdFromLogLine($formattedMessage);
-
-                withScope(static function (Scope $scope) use ($formattedMessage, $severity, $trackId): void {
-                    $scope->setTag('source', 'logger');
-                    if ($trackId !== null) {
-                        $scope->setTag('track_id', $trackId);
-                    }
-                    captureMessage($formattedMessage, $severity);
-                });
-            }
-        } catch (Throwable) {
-            // Never disrupt logging
-        } finally {
-            self::$inReporterCall = false;
+        if ($level <= self::getConfig()->logCaptureLevel && !self::$exceptionHandled) {
+            // Held until the next unrelated line (or shutdown) so that the
+            // backtrace SimpleSAMLphp logs line by line travels in the same event.
+            self::$pendingLog = ['level' => $level, 'message' => $message, 'trackId' => $trackId, 'backtrace' => []];
+            self::registerShutdownFlush();
+            return;
         }
+
+        self::addLogBreadcrumb($level, $message);
+    }
+
+    public static function flushPendingLog(): void
+    {
+        $pending = self::$pendingLog;
+        if ($pending === null || self::$inReporterCall) {
+            return;
+        }
+        self::$pendingLog = null;
+
+        if (!self::$transportFailed && self::$logEventsSent < self::getConfig()->maxLogEventsPerRequest) {
+            self::$inReporterCall = true;
+            try {
+                self::$logEventsSent++;
+                withScope(static function (Scope $scope) use ($pending): void {
+                    $scope->setTag('source', 'logger');
+                    if ($pending['trackId'] !== null) {
+                        $scope->setTag('track_id', $pending['trackId']);
+                    }
+                    if ($pending['backtrace'] !== []) {
+                        $scope->setContext('log', ['backtrace' => $pending['backtrace']]);
+                    }
+                    self::recordSendResult(
+                        captureMessage($pending['message'], self::mapSeverity($pending['level'])) !== null,
+                    );
+                });
+            } catch (Throwable) {
+                // Never disrupt logging
+            } finally {
+                self::$inReporterCall = false;
+            }
+        }
+
+        self::addLogBreadcrumb($pending['level'], $pending['message']);
     }
 
     /**
@@ -214,6 +257,47 @@ final class WatchdogReporter
         self::$config = null;
         self::$exceptionHandled = false;
         self::$inReporterCall = false;
+        self::$pendingLog = null;
+        self::$logEventsSent = 0;
+        self::$transportFailed = false;
+    }
+
+    private static function recordSendResult(bool $sent): void
+    {
+        if (!$sent) {
+            self::$transportFailed = true;
+        }
+    }
+
+    private static function addLogBreadcrumb(int $level, string $message): void
+    {
+        $breadcrumbLevel = self::mapBreadcrumbLevel($level);
+        if ($breadcrumbLevel === null) {
+            return;
+        }
+
+        self::$inReporterCall = true;
+        try {
+            addBreadcrumb(new Breadcrumb($breadcrumbLevel, Breadcrumb::TYPE_DEFAULT, 'simplesamlphp', $message));
+        } catch (Throwable) {
+            // Never disrupt logging
+        } finally {
+            self::$inReporterCall = false;
+        }
+    }
+
+    private static function registerShutdownFlush(): void
+    {
+        if (self::$shutdownFlushRegistered) {
+            return;
+        }
+        self::$shutdownFlushRegistered = true;
+
+        register_shutdown_function(static function (): void {
+            // Reset first: entries logged later during shutdown register a new flush
+            self::$shutdownFlushRegistered = false;
+            self::flushPendingLog();
+        });
     }
 
     private static function loadConfig(): WatchdogConfig
