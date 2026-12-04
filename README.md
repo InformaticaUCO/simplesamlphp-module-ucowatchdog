@@ -28,6 +28,7 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 - **Privacy-first defaults**:
   - `send_default_pii => false`, short HTTP timeouts (`1s` connect / `2s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLResponse`, etc.).
   - Request body: field names are sent, values only for `SAMLRequest`, `RelayState` and `username`.
+  - Exceptions: function arguments in stack traces are never sent, and sensitive parameters are removed from the messages of SimpleSAMLphp errors.
   - URL, query string and `INFO`/`NOTICE` log lines (as breadcrumbs) are sent as they are; they are already in your access and SimpleSAMLphp logs.
 - **Built-in Admin UI diagnostics**:
   - Adds a link under **Admin → Configuration** (`hook_configpage`) and a configuration status check (`hook_sanitycheck`).

@@ -60,9 +60,8 @@ final class SamlErrorClassifier
             if (method_exists($current, 'getParameters')) {
                 $params = $current->getParameters();
                 if (is_array($params) && $params !== []) {
-                    $sanitized = Scrubber::scrubArray($params);
                     if (!isset($extra['saml_parameters'])) {
-                        $extra['saml_parameters'] = $sanitized;
+                        $extra['saml_parameters'] = $params;
                     }
                     $spEntityId = self::firstParam($params, ['%ENTITYID%', 'ENTITYID', '%SP%', 'SP']);
                     if ($spEntityId !== null && !isset($tags['saml.sp_entity_id'])) {
