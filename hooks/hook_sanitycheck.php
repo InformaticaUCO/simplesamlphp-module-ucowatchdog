@@ -13,12 +13,16 @@ function ucowatchdog_hook_sanitycheck(array &$hookinfo): void
 {
     $config = WatchdogReporter::getConfig();
 
-    if ($config->isEnabled()) {
+    $initError = WatchdogReporter::getInitError();
+
+    if ($initError !== null) {
+        $hookinfo['errors'][] = sprintf('[ucowatchdog] Error reporting initialization failed: %s', $initError);
+    } elseif ($config->isEnabled()) {
         $hookinfo['info'][] = sprintf(
             '[ucowatchdog] Error reporting enabled (environment: %s)',
             $config->environment,
         );
     } else {
-        $hookinfo['errors'][] = '[ucowatchdog] Error reporting disabled (SENTRY_DSN / dsn is empty)';
+        $hookinfo['info'][] = '[ucowatchdog] Error reporting disabled (SENTRY_DSN / dsn is empty)';
     }
 }

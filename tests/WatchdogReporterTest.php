@@ -151,6 +151,25 @@ final class WatchdogReporterTest extends TestCase
         $this->assertSame('[Filtered]', $transport->events[0]->getRequest()['data']);
     }
 
+    public function testMalformedDsnDisablesReportingAndKeepsTheReason(): void
+    {
+        WatchdogReporter::init(new WatchdogConfig(dsn: 'not-a-dsn'));
+
+        $this->assertFalse(WatchdogReporter::isEnabled());
+        $this->assertSame(
+            'The "<dsn>" DSN must contain a scheme, a host, a user and a path component.',
+            WatchdogReporter::getInitError(),
+        );
+    }
+
+    public function testSuccessfulInitHasNoError(): void
+    {
+        $this->initReporter();
+
+        $this->assertTrue(WatchdogReporter::isEnabled());
+        $this->assertNull(WatchdogReporter::getInitError());
+    }
+
     /**
      * The SDK attaches no request under CLI, so tests inject one.
      *
