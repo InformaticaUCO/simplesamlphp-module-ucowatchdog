@@ -19,6 +19,8 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
   - Covers every send, including fatal errors captured by the SDK. A warning is logged when it trips; the diagnostics page shows its state and can reset it.
 - **Configurable SAML client-noise filter**:
   - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
+  - SimpleSAMLphp errors are filtered by error code (`ignored_error_codes` / `SENTRY_IGNORED_ERROR_CODES`): remove a code to report it.
+  - `ignored_exceptions` lists classes without an error code (default: Symfony's `MethodNotAllowedHttpException` and `SimpleSAML\Error\InvalidCredential`).
 - **Privacy-first defaults**:
   - `send_default_pii => false`, short HTTP timeouts (`1s` connect / `2s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLResponse`, etc.).
   - Request body: field names are sent, values only for `SAMLRequest`, `RelayState` and `username`.

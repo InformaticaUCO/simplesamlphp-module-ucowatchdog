@@ -52,9 +52,10 @@ $config = [
     // If it is not writable the pause only covers the failing request.
     'breaker_dir' => null,
 
-    // SAML/SSP error codes treated as client noise (not sent)
+    // SimpleSAMLphp error codes treated as client noise (not sent).
+    // Remove a code to report that error.
     'ignored_error_codes' => $ignoredErrorCodes,
 
-    // Additional exception classes to ignore
+    // Exception classes (and subclasses) to ignore, for exceptions without an error code
     'ignored_exceptions' => \SimpleSAML\Module\ucowatchdog\WatchdogConfig::DEFAULT_IGNORED_EXCEPTIONS,
 ];

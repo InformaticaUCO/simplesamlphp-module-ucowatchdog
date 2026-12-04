@@ -19,14 +19,10 @@ final class WatchdogConfig
         'WRONGUSERPASS',
     ];
 
-    /** @var string[] */
+    /** @var string[] Exceptions without an error code; SimpleSAMLphp errors are ignored by code. */
     public const DEFAULT_IGNORED_EXCEPTIONS = [
         'Symfony\\Component\\HttpKernel\\Exception\\MethodNotAllowedHttpException',
         'SimpleSAML\\Error\\InvalidCredential',
-        'SimpleSAML\\Error\\UserAborted',
-        'SimpleSAML\\Error\\NoState',
-        'SimpleSAML\\Error\\NotFound',
-        'SimpleSAML\\Error\\MethodNotAllowed',
     ];
 
     /** @var string[] */
