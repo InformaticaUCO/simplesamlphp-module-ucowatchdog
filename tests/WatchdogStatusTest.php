@@ -44,6 +44,7 @@ final class WatchdogStatusTest extends TestCase
         Logger::setLoggingHandler(null);
         Logger::setLogLevel(Logger::INFO);
         Configuration::clearInternalState();
+        chmod($this->breakerDir, 0755);
         array_map('unlink', glob($this->breakerDir . '/*') ?: []);
         rmdir($this->breakerDir);
     }
@@ -117,6 +118,23 @@ final class WatchdogStatusTest extends TestCase
         $this->assertSame($expected, $status->breakerNotShared);
         $this->assertSame($dir, $status->breakerDir);
         $this->assertSame([], glob($this->breakerDir . '/*'));
+    }
+
+    public function testTellsWhenTheMarkerCannotBeDeleted(): void
+    {
+        $reporter = $this->useReporter(
+            new WatchdogConfig(dsn: self::DSN, breakerDir: $this->breakerDir),
+            (new FakeHttpClient())->unreachable(),
+        );
+        $reporter->handleException(new RuntimeException('collector down'));
+        $this->assertFalse(WatchdogStatus::read($reporter)->breakerNotShared);
+
+        chmod($this->breakerDir, 0555);
+        if (is_writable($this->breakerDir)) {
+            $this->markTestSkipped('Directory permissions do not apply to root');
+        }
+
+        $this->assertTrue(WatchdogStatus::read($reporter)->breakerNotShared);
     }
 
     public function testBreakerOpenedByTheLineThatCreatesTheHandlerIsReported(): void

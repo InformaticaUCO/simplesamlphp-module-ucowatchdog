@@ -60,7 +60,7 @@ final class CircuitBreaker
     }
 
     /**
-     * Whether a failure would not reach other requests. Always false without a TTL.
+     * Whether a failure would not reach other requests, or its pause could not be ended. Always false without a TTL.
      */
     public function cannotShare(): bool
     {
@@ -71,20 +71,26 @@ final class CircuitBreaker
             return true;
         }
         // Also clears the stat cache for the checks below
-        if ($this->age() !== null) {
-            return !is_writable($this->marker);
+        if ($this->age() !== null && !is_writable($this->marker)) {
+            return true;
         }
 
+        // Needed with a marker too: reset() deletes it
         $dir = dirname($this->marker);
 
         return !@is_dir($dir) || !@is_writable($dir);
     }
 
-    public function reset(): void
+    /**
+     * @return bool whether it is closed afterwards
+     */
+    public function reset(): bool
     {
         if ($this->age() !== null) {
             @unlink((string) $this->marker);
         }
+
+        return !$this->isOpen();
     }
 
     private function age(): ?int

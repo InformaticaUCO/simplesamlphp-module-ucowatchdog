@@ -111,9 +111,12 @@ final class WatchdogReporter
         return $this->isEnabled() && $this->breaker?->cannotShare() === true;
     }
 
-    public function resetBreaker(): void
+    /**
+     * @return bool whether the breaker is closed afterwards
+     */
+    public function resetBreaker(): bool
     {
-        $this->breaker?->reset();
+        return $this->breaker?->reset() ?? true;
     }
 
     /**

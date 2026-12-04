@@ -100,6 +100,7 @@ final class DiagnosticsControllerTest extends TestCase
         Locale::setDefault($this->defaultLocale);
 
         if ($this->breakerDir !== null) {
+            chmod($this->breakerDir, 0755);
             array_map('unlink', glob($this->breakerDir . '/*') ?: []);
             rmdir($this->breakerDir);
             $this->breakerDir = null;
@@ -275,8 +276,55 @@ final class DiagnosticsControllerTest extends TestCase
 
         $html = $this->html($controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token])));
 
+        $this->assertStringContainsString(
+            '<div class="message-box success">Circuit breaker reset. The next event will be sent.</div>',
+            $html,
+        );
         $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
         $this->assertFalse($this->reporter->isBreakerOpen());
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function failedResetMessages(): array
+    {
+        return [
+            'English' => [
+                'en',
+                'The circuit breaker could not be reset: the marker file in %s cannot be deleted.',
+                'Pause not working properly',
+            ],
+            'Spanish' => [
+                'es',
+                'No se ha podido restablecer el «circuit breaker»: no se puede borrar el fichero de estado de %s.',
+                'La pausa no funciona correctamente',
+            ],
+        ];
+    }
+
+    #[DataProvider('failedResetMessages')]
+    public function testResetThatCannotDeleteTheMarkerIsAnError(string $language, string $message, string $row): void
+    {
+        $this->useLanguage($language);
+        $this->initReporter(breakerOpen: true, dirSuffix: '<b>');
+        chmod((string) $this->breakerDir, 0555);
+        if (is_writable((string) $this->breakerDir)) {
+            $this->markTestSkipped('Directory permissions do not apply to root');
+        }
+        $controller = $this->controller();
+        $token = $this->tokenFrom($this->html($controller->index(new Request())));
+
+        $html = $this->html($controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token])));
+
+        $this->assertStringContainsString(
+            '<div class="message-box error">'
+                . sprintf($message, htmlspecialchars((string) $this->breakerDir)) . '</div>',
+            $html,
+        );
+        $this->assertStringNotContainsString('message-box success', $html);
+        $this->assertStringContainsString($row, $html);
+        $this->assertStringContainsString('value="reset"', $html);
     }
 
     /**
@@ -288,25 +336,25 @@ final class DiagnosticsControllerTest extends TestCase
             'escaped directory' => [
                 'en',
                 __FILE__ . '/<b>cache</b>',
-                'Pause not shared between requests</strong> (the marker file cannot be written in '
-                    . __FILE__ . '/&lt;b&gt;cache&lt;/b&gt;;',
+                'Pause not working properly</strong> (the directory '
+                    . __FILE__ . '/&lt;b&gt;cache&lt;/b&gt;, or the marker file in it, is not writable;',
             ],
             'none' => [
                 'en',
                 null,
-                'Pause not shared between requests</strong> '
+                'Pause not working properly</strong> '
                     . '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set;',
             ],
             'directory, in Spanish' => [
                 'es',
                 __FILE__ . '/cache',
-                'La pausa no se comparte entre peticiones</strong> (no se puede escribir el fichero de estado en '
-                    . __FILE__ . '/cache;',
+                'La pausa no funciona correctamente</strong> (no se puede escribir en el directorio '
+                    . __FILE__ . '/cache o en su fichero de estado;',
             ],
             'none, in Spanish' => [
                 'es',
                 null,
-                'La pausa no se comparte entre peticiones</strong> '
+                'La pausa no funciona correctamente</strong> '
                     . '(no se ha definido ni <code>breaker_dir</code> ni <code>cachedir</code>;',
             ],
         ];
@@ -342,7 +390,7 @@ final class DiagnosticsControllerTest extends TestCase
 
         $this->assertStringContainsString('>Open</strong>', $html);
         $this->assertStringContainsString('value="reset"', $html);
-        $this->assertStringContainsString('Pause not shared between requests', $html);
+        $this->assertStringContainsString('Pause not working properly', $html);
     }
 
     public function testShowsNothingNewWhenThePauseCanBeSharedOrIsNotMeantToBe(): void
@@ -359,7 +407,7 @@ final class DiagnosticsControllerTest extends TestCase
             $html = $this->html($this->controller()->index(new Request()));
 
             $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
-            $this->assertStringNotContainsString('Pause not shared', $html);
+            $this->assertStringNotContainsString('Pause not working properly', $html);
         }
     }
 
@@ -520,7 +568,7 @@ final class DiagnosticsControllerTest extends TestCase
         Watchdog::install($reporter);
     }
 
-    private function initReporter(bool $breakerOpen = false): RecordingTransport
+    private function initReporter(bool $breakerOpen = false, string $dirSuffix = ''): RecordingTransport
     {
         $transport = new RecordingTransport();
 
@@ -530,7 +578,7 @@ final class DiagnosticsControllerTest extends TestCase
             return $transport;
         }
 
-        $this->breakerDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
+        $this->breakerDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6)) . $dirSuffix;
         mkdir($this->breakerDir);
         $this->useReporter(new WatchdogReporter(
             new WatchdogConfig(dsn: self::DSN, breakerTtl: 60, breakerDir: $this->breakerDir),
