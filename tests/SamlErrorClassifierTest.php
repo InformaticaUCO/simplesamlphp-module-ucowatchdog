@@ -22,7 +22,6 @@ use SimpleSAML\Error\UnserializableException;
 use SimpleSAML\Error\UserAborted;
 use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucowatchdog\SamlErrorClassifier;
-use SimpleSAML\Module\ucowatchdog\Scrubber;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Throwable;
@@ -133,13 +132,11 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertTrue(SamlErrorClassifier::shouldIgnore(new RuntimeException('Ignored'), $config));
     }
 
-    public function testExtractsSamlContextAndScrubsSensitiveParameters(): void
+    public function testExtractsSamlContext(): void
     {
         $err = new Error([
             ErrorCodes::METADATANOTFOUND,
             '%ENTITYID%' => 'https://sp.example.org/shibboleth',
-            'password' => 'supersecret',
-            'SAMLResponse' => 'base64payload',
         ]);
 
         $ctx = SamlErrorClassifier::extractContext($err, 'ab12cd34ef');
@@ -147,8 +144,6 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertSame('METADATANOTFOUND', $ctx['tags']['saml.error_code']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['tags']['saml.sp_entity_id']);
         $this->assertSame('ab12cd34ef', $ctx['tags']['track_id']);
-        $this->assertSame(Scrubber::REDACTED, $ctx['extra']['saml_parameters']['password']);
-        $this->assertSame(Scrubber::REDACTED, $ctx['extra']['saml_parameters']['SAMLResponse']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['extra']['saml_parameters']['%ENTITYID%']);
     }
 
@@ -218,14 +213,14 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertSame('https://sp.example.org/', $tags['saml.sp_entity_id'] ?? null);
     }
 
-    public function testScrubsSensitiveParametersOfCause(): void
+    public function testExtractsParametersOfCause(): void
     {
-        $cause = new Error([ErrorCodes::PROCESSASSERTION, 'password' => 'supersecret', 'safe_field' => 'ok']);
+        $cause = new Error([ErrorCodes::PROCESSASSERTION, 'safe_field' => 'ok']);
 
         $ctx = SamlErrorClassifier::extractContext(new Error(ErrorCodes::UNHANDLEDEXCEPTION, $cause));
 
         $this->assertSame(
-            ['password' => Scrubber::REDACTED, 'safe_field' => 'ok'],
+            ['safe_field' => 'ok'],
             $ctx['extra']['saml_parameters'] ?? null,
         );
     }

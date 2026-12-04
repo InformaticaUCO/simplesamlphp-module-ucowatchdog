@@ -185,6 +185,34 @@ final class WatchdogReporterTest extends TestCase
         ], $transport->events[0]->getRequest());
     }
 
+    public function testCredentialsInTheExceptionAreNotSent(): void
+    {
+        $ignoreArgs = (string) ini_set('zend.exception_ignore_args', '0');
+        // Not a literal: the lines of this file are sent as context of the frames
+        $secret = bin2hex(random_bytes(6));
+        $login = static function (string $username, string $password): never {
+            throw new SspError(['PROCESSASSERTION', 'password' => $password, 'reason' => 'LDAP down']);
+        };
+
+        try {
+            $login('jdoe', $secret);
+        } catch (SspError $error) {
+        } finally {
+            ini_set('zend.exception_ignore_args', $ignoreArgs);
+        }
+        $this->assertContains($secret, $error->getTrace()[0]['args'] ?? []);
+
+        $httpClient = new FakeHttpClient();
+        $this->reporter = new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), httpClient: $httpClient);
+        $this->reporter->handleException($error);
+        $this->reporter->finishRequest();
+
+        $this->assertCount(1, $httpClient->bodies);
+        $this->assertStringContainsString('LDAP down', $httpClient->bodies[0]);
+        $this->assertStringContainsString('"saml_parameters":{"password":"[Filtered]"', $httpClient->bodies[0]);
+        $this->assertStringNotContainsString($secret, $httpClient->bodies[0]);
+    }
+
     public function testMalformedDsnDisablesReportingAndKeepsTheReason(): void
     {
         $this->reporter = new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn', environment: 'staging'));
