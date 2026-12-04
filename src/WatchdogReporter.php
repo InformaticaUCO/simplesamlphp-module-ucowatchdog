@@ -6,6 +6,7 @@ namespace SimpleSAML\Module\ucowatchdog;
 
 use Sentry\Breadcrumb;
 use Sentry\Client;
+use Sentry\Dsn;
 use Sentry\Event;
 use Sentry\HttpClient\HttpClient;
 use Sentry\HttpClient\HttpClientInterface;
@@ -64,6 +65,8 @@ final class WatchdogReporter
 
     private static ?CircuitBreaker $breaker = null;
 
+    private static ?string $initError = null;
+
     private const MAX_BACKTRACE_LINES = 100;
 
     public static function init(
@@ -91,6 +94,9 @@ final class WatchdogReporter
 
         self::$inReporterCall = true;
         try {
+            // The SDK silently drops an invalid DSN; parsing it here surfaces the reason
+            Dsn::createFromString($config->dsn);
+
             $options = [
                 'dsn' => $config->dsn,
                 'environment' => $config->environment,
@@ -138,8 +144,9 @@ final class WatchdogReporter
             }
 
             init($options);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
             // Never let error-tracker initialization break authentication
+            self::$initError = str_replace($config->dsn, '<dsn>', $e->getMessage());
         } finally {
             self::$inReporterCall = false;
         }
@@ -156,7 +163,16 @@ final class WatchdogReporter
 
     public static function isEnabled(): bool
     {
-        return self::getConfig()->isEnabled() && function_exists('Sentry\\captureException');
+        return self::getConfig()->isEnabled()
+            && self::$initError === null
+            && function_exists('Sentry\\captureException');
+    }
+
+    public static function getInitError(): ?string
+    {
+        self::getConfig();
+
+        return self::$initError;
     }
 
     public static function isBreakerOpen(): bool
@@ -295,6 +311,7 @@ final class WatchdogReporter
         self::$pendingLog = null;
         self::$logEventsSent = 0;
         self::$breaker = null;
+        self::$initError = null;
     }
 
     private static function addLogBreadcrumb(int $level, string $message): void

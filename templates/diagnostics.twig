@@ -16,7 +16,9 @@
             <tr>
                 <th style="width: 35%; text-align: left;">Reporting active</th>
                 <td>
-                    {% if status.enabled %}
+                    {% if status.init_error is not null %}
+                        <strong style="color: #b71c1c;">Initialization failed</strong>: {{ status.init_error }}
+                    {% elseif status.enabled %}
                         <strong style="color: #1b5e20;">Enabled</strong> (DSN configured &amp; SDK loaded)
                     {% else %}
                         <strong style="color: #b71c1c;">Disabled</strong> (set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)

@@ -103,6 +103,7 @@ final class DiagnosticsController
 
         return [
             'enabled' => WatchdogReporter::isEnabled(),
+            'init_error' => WatchdogReporter::getInitError(),
             'dsn_configured' => $watchdogConfig->isEnabled(),
             'environment' => $watchdogConfig->environment,
             'release' => $watchdogConfig->release,
