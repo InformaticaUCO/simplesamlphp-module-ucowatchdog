@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 
@@ -58,6 +59,27 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame('/var/cache/idp', $config->breakerDir);
         $this->assertSame(['NOSTATE', 'CUSTOM_NOISE'], $config->ignoredErrorCodes);
         $this->assertSame(['RuntimeException'], $config->ignoredExceptions);
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function innerLoggingHandlerValues(): array
+    {
+        return [
+            'null is unset' => [null, 'file'],
+            'empty is not unset' => [' ', ''],
+            'not a string' => [false, 'false'],
+            'array' => [['syslog'], '["syslog"]'],
+        ];
+    }
+
+    #[DataProvider('innerLoggingHandlerValues')]
+    public function testInnerLoggingHandlerOnlyDefaultsWhenUnset(mixed $value, string $expected): void
+    {
+        $config = WatchdogConfig::fromArray(['inner_logging_handler' => $value]);
+
+        $this->assertSame($expected, $config->innerLoggingHandler);
     }
 
     public function testIgnoresTheRemovedTracesSampleRateOption(): void

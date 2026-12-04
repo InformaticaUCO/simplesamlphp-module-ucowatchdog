@@ -94,9 +94,11 @@ final class WatchdogConfig
         $httpConnectTimeout = isset($raw['http_connect_timeout']) && is_numeric($raw['http_connect_timeout'])
             ? (float) $raw['http_connect_timeout']
             : 1.0;
-        $innerLoggingHandler = isset($raw['inner_logging_handler']) && is_string($raw['inner_logging_handler']) && trim($raw['inner_logging_handler']) !== ''
-            ? trim($raw['inner_logging_handler'])
-            : 'file';
+        // An invalid value is kept so that WatchdogLoggingHandler rejects it
+        $innerLoggingHandler = $raw['inner_logging_handler'] ?? 'file';
+        $innerLoggingHandler = is_string($innerLoggingHandler)
+            ? trim($innerLoggingHandler)
+            : (string) json_encode($innerLoggingHandler);
         $logCaptureLevel = isset($raw['log_capture_level']) && is_int($raw['log_capture_level'])
             ? $raw['log_capture_level']
             : 3;
