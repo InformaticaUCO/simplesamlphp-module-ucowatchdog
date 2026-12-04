@@ -19,8 +19,10 @@ final class WatchdogConfigTest extends TestCase
         $this->assertNull($config->release);
         $this->assertSame(0.0, $config->tracesSampleRate);
         $this->assertFalse($config->sendDefaultPii);
-        $this->assertSame(3.0, $config->httpTimeout);
-        $this->assertSame(2.0, $config->httpConnectTimeout);
+        $this->assertSame(2.0, $config->httpTimeout);
+        $this->assertSame(1.0, $config->httpConnectTimeout);
+        $this->assertSame(60, $config->breakerTtl);
+        $this->assertNull($config->breakerDir);
         $this->assertSame('file', $config->innerLoggingHandler);
         $this->assertSame(3, $config->logCaptureLevel);
         $this->assertSame(5, $config->maxLogEventsPerRequest);
@@ -39,6 +41,8 @@ final class WatchdogConfigTest extends TestCase
             'http_connect_timeout' => 1.5,
             'inner_logging_handler' => 'syslog',
             'log_capture_level' => 2,
+            'breaker_ttl' => 120,
+            'breaker_dir' => ' /var/cache/idp ',
             'ignored_error_codes' => ['nostate', ' custom_noise ', ''],
             'ignored_exceptions' => ['\\RuntimeException', ''],
         ]);
@@ -53,6 +57,8 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame(1.5, $config->httpConnectTimeout);
         $this->assertSame('syslog', $config->innerLoggingHandler);
         $this->assertSame(2, $config->logCaptureLevel);
+        $this->assertSame(120, $config->breakerTtl);
+        $this->assertSame('/var/cache/idp', $config->breakerDir);
         $this->assertSame(['NOSTATE', 'CUSTOM_NOISE'], $config->ignoredErrorCodes);
         $this->assertSame(['RuntimeException'], $config->ignoredExceptions);
     }

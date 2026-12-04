@@ -30,8 +30,8 @@ $config = [
     'send_default_pii' => false,
 
     // Short HTTP timeouts so an unreachable collector never stalls authentication
-    'http_timeout' => 3.0,
-    'http_connect_timeout' => 2.0,
+    'http_timeout' => 2.0,
+    'http_connect_timeout' => 1.0,
 
     // Inner SimpleSAMLphp logging handler ('file', 'syslog', 'errorlog', 'stderr', or FQCN)
     'inner_logging_handler' => 'file',
@@ -41,9 +41,16 @@ $config = [
     'log_capture_level' => \SimpleSAML\Logger::ERR,
 
     // Cap on log-originated events per request. Sending is synchronous, so this
-    // bounds the delay a burst of errors can add; after a failed send nothing
-    // else is sent during that request.
+    // bounds the delay a burst of errors can add.
     'max_log_events_per_request' => 5,
+
+    // Seconds without sending after a failed send (network error, timeout or 5xx),
+    // shared by all requests. 0 limits the pause to the failing request.
+    'breaker_ttl' => 60,
+
+    // Directory for the breaker marker file (null = SimpleSAMLphp 'cachedir').
+    // If it is not writable the pause only covers the failing request.
+    'breaker_dir' => null,
 
     // SAML/SSP error codes treated as client noise (not sent)
     'ignored_error_codes' => $ignoredErrorCodes,

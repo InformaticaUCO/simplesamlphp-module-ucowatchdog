@@ -57,6 +57,15 @@ final class DiagnosticsController
 
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
 
+        if ($type === 'reset') {
+            WatchdogReporter::resetBreaker();
+
+            return $this->renderDiagnosticsTemplate(
+                $this->buildStatusData(),
+                ['type' => 'reset', 'message' => 'Circuit breaker reset. The next event will be sent.'],
+            );
+        }
+
         if ($type === 'log') {
             Logger::notice('ucowatchdog diagnostic breadcrumb before error log');
             Logger::error('Diagnostic error log triggered from ucowatchdog admin page');
@@ -102,6 +111,8 @@ final class DiagnosticsController
             'inner_logging_handler' => $watchdogConfig->innerLoggingHandler,
             'log_capture_level' => $watchdogConfig->logCaptureLevel,
             'max_log_events_per_request' => $watchdogConfig->maxLogEventsPerRequest,
+            'breaker_open' => WatchdogReporter::isBreakerOpen(),
+            'breaker_ttl' => $watchdogConfig->breakerTtl,
             'ignored_error_codes' => $watchdogConfig->ignoredErrorCodes,
             'errorreporting_form_enabled' => $this->config->getOptionalBoolean('errorreporting', true),
         ];

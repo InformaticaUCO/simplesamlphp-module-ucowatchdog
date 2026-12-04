@@ -10,13 +10,17 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
   - Wraps your primary SimpleSAMLphp logging handler (`file`, `syslog`, `errorlog`, `stderr`, or custom) without altering local log files.
   - Records preceding log entries as breadcrumbs and forwards `ERR`/`CRIT`/`ALERT`/`EMERG` messages.
   - Sends each logged error as one event: the backtrace SimpleSAMLphp logs line by line is attached to it, and the message is sent without date/track ID prefix so occurrences group into one issue.
-  - Caps log events per request (`max_log_events_per_request`, default `5`) and stops sending for the rest of the request after a failed send, so an unreachable collector costs at most one timeout.
+  - Caps log events per request (`max_log_events_per_request`, default `5`).
   - Deduplicates exception logs emitted by `SimpleSAML\Error\Error::show()`.
   - Keeps PHP fatal shutdown error capture enabled while avoiding duplicate exception/warning captures.
+- **Circuit breaker for an unreachable collector**:
+  - After a failed send (network error, timeout or 5xx) nothing is sent for `breaker_ttl` seconds (default `60`), in any request. Then a single request retries.
+  - State is a marker file in SimpleSAMLphp's `cachedir` (or `breaker_dir`). If it cannot be written, the pause only covers the failing request.
+  - Covers every send, including fatal errors captured by the SDK. A warning is logged when it trips; the diagnostics page shows its state and can reset it.
 - **Configurable SAML client-noise filter**:
   - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
 - **Privacy-first defaults**:
-  - `send_default_pii => false`, short HTTP timeouts (`2s` connect / `3s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLResponse`, etc.).
+  - `send_default_pii => false`, short HTTP timeouts (`1s` connect / `2s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLResponse`, etc.).
   - Request body: field names are sent, values only for `SAMLRequest`, `RelayState` and `username`.
   - URL, query string and `INFO`/`NOTICE` log lines (as breadcrumbs) are sent as they are; they are already in your access and SimpleSAMLphp logs.
 - **Built-in Admin UI diagnostics**:
