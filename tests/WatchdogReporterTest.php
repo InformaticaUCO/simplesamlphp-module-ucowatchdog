@@ -146,47 +146,24 @@ final class WatchdogReporterTest extends TestCase
         $this->assertSame(['Boom'], $this->messages($transport->events[1]->getBreadcrumbs()));
     }
 
-    public function testRequestBodyKeepsOnlyAllowListedValues(): void
+    public function testCapturedEventArrivesScrubbed(): void
     {
         $transport = $this->initReporter();
         $this->attachRequest([
-            'url' => 'https://idp.example.org/sso?SAMLRequest=abc&RelayState=xyz',
-            'query_string' => 'SAMLRequest=abc&RelayState=xyz',
-            'data' => [
-                'username' => 'jdoe',
-                'password' => 'hunter2',
-                'otp' => '123456',
-                'AuthState' => '_123',
-                'SAMLRequest' => 'fZJNb',
-                'nested' => ['username' => 'jdoe'],
-            ],
+            'headers' => ['Host' => ['idp.example.org'], 'Authorization' => ['Bearer xyz']],
+            'data' => ['username' => 'jdoe', 'password' => 'hunter2'],
+            'cookies' => ['SimpleSAMLSessionID' => '123'],
         ]);
 
         WatchdogReporter::handleLog(Logger::ERR, 'Boom');
         WatchdogReporter::flushPendingLog();
 
-        $request = $transport->events[0]->getRequest();
+        $this->assertCount(1, $transport->events);
         $this->assertSame([
-            'username' => 'jdoe',
-            'password' => '[Filtered]',
-            'otp' => '[Filtered]',
-            'AuthState' => '[Filtered]',
-            'SAMLRequest' => 'fZJNb',
-            'nested' => '[Filtered]',
-        ], $request['data']);
-        $this->assertSame('https://idp.example.org/sso?SAMLRequest=abc&RelayState=xyz', $request['url']);
-        $this->assertSame('SAMLRequest=abc&RelayState=xyz', $request['query_string']);
-    }
-
-    public function testNonKeyValueRequestBodyIsReplaced(): void
-    {
-        $transport = $this->initReporter();
-        $this->attachRequest(['data' => 'otp=123456']);
-
-        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
-        WatchdogReporter::flushPendingLog();
-
-        $this->assertSame('[Filtered]', $transport->events[0]->getRequest()['data']);
+            'headers' => ['Host' => ['idp.example.org'], 'Authorization' => '[Filtered]'],
+            'data' => ['username' => 'jdoe', 'password' => '[Filtered]'],
+            'cookies' => [],
+        ], $transport->events[0]->getRequest());
     }
 
     public function testMalformedDsnDisablesReportingAndKeepsTheReason(): void

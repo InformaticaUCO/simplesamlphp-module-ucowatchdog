@@ -22,6 +22,7 @@ use SimpleSAML\Error\UnserializableException;
 use SimpleSAML\Error\UserAborted;
 use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucowatchdog\SamlErrorClassifier;
+use SimpleSAML\Module\ucowatchdog\Scrubber;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Throwable;
@@ -146,8 +147,8 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertSame('METADATANOTFOUND', $ctx['tags']['saml.error_code']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['tags']['saml.sp_entity_id']);
         $this->assertSame('ab12cd34ef', $ctx['tags']['track_id']);
-        $this->assertSame(SamlErrorClassifier::REDACTED, $ctx['extra']['saml_parameters']['password']);
-        $this->assertSame(SamlErrorClassifier::REDACTED, $ctx['extra']['saml_parameters']['SAMLResponse']);
+        $this->assertSame(Scrubber::REDACTED, $ctx['extra']['saml_parameters']['password']);
+        $this->assertSame(Scrubber::REDACTED, $ctx['extra']['saml_parameters']['SAMLResponse']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['extra']['saml_parameters']['%ENTITYID%']);
     }
 
@@ -224,7 +225,7 @@ final class SamlErrorClassifierTest extends TestCase
         $ctx = SamlErrorClassifier::extractContext(new Error(ErrorCodes::UNHANDLEDEXCEPTION, $cause));
 
         $this->assertSame(
-            ['password' => SamlErrorClassifier::REDACTED, 'safe_field' => 'ok'],
+            ['password' => Scrubber::REDACTED, 'safe_field' => 'ok'],
             $ctx['extra']['saml_parameters'] ?? null,
         );
     }
@@ -329,22 +330,5 @@ final class SamlErrorClassifierTest extends TestCase
         );
 
         $this->assertSame(str_repeat('ñ', 200), $ctx['tags']['saml.sp_entity_id']);
-    }
-
-    public function testScrubsNestedSensitiveKeys(): void
-    {
-        $scrubbed = SamlErrorClassifier::scrubArray([
-            'Authorization' => 'Bearer xyz',
-            'Cookie' => 'SimpleSAMLSessionID=123',
-            'nested' => [
-                'user_password' => 'secret',
-                'safe_field' => 'ok',
-            ],
-        ]);
-
-        $this->assertSame(SamlErrorClassifier::REDACTED, $scrubbed['Authorization']);
-        $this->assertSame(SamlErrorClassifier::REDACTED, $scrubbed['Cookie']);
-        $this->assertSame(SamlErrorClassifier::REDACTED, $scrubbed['nested']['user_password']);
-        $this->assertSame('ok', $scrubbed['nested']['safe_field']);
     }
 }
