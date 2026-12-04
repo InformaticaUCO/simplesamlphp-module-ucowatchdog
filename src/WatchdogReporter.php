@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucowatchdog;
 
 use Closure;
+use ErrorException;
 use Sentry\Client;
 use Sentry\ClientBuilder;
 use Sentry\Dsn;
 use Sentry\Event;
+use Sentry\EventHint;
+use Sentry\ExceptionDataBag;
+use Sentry\ExceptionMechanism;
 use Sentry\HttpClient\HttpClient;
 use Sentry\HttpClient\HttpClientInterface;
 use Sentry\Integration\ErrorListenerIntegration;
 use Sentry\Integration\ExceptionListenerIntegration;
 use Sentry\SentrySdk;
+use Sentry\Severity;
 use Sentry\State\Scope;
 use Sentry\Transport\TransportInterface;
+use SimpleSAML\Error\UnserializableException;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\Logger\LogCapture;
 use SimpleSAML\Module\ucowatchdog\Logger\SentryLogSink;
@@ -25,7 +31,7 @@ use SimpleSAML\Module\ucowatchdog\Transport\DeferredTransport;
 use SimpleSAML\Session;
 use Throwable;
 
-use function Sentry\captureException;
+use function Sentry\captureEvent;
 use function Sentry\withScope;
 
 /**
@@ -113,25 +119,28 @@ final class WatchdogReporter
      */
     public function handleException(Throwable $exception): void
     {
-        // Mark handled immediately (even if ignored) so Error::show()'s
-        // subsequent Logger::error() call will not emit a duplicate or leak noise.
-        $this->logCapture->markExceptionHandled();
-
         if (!$this->isEnabled() || $this->inReporterCall) {
+            $this->logCapture->markExceptionHandled();
             return;
         }
 
+        // Outside the guard: loading the session makes SimpleSAML\Logger release the lines it held
+        $trackId = $this->trackId();
         $this->flushLog();
+
+        // After those lines, also when ignored: Error::show() logs the exception again
+        $this->logCapture->markExceptionHandled();
 
         if (SamlErrorClassifier::shouldIgnore($exception, $this->config)) {
             return;
         }
 
         // Never disrupt SimpleSAMLphp's error page rendering
-        $this->guarded(function () use ($exception): void {
-            $context = SamlErrorClassifier::extractContext($exception, $this->trackId(), $_GET);
+        $this->guarded(function () use ($exception, $trackId): void {
+            $context = SamlErrorClassifier::extractContext($exception, $trackId, $_GET);
+            $event = $this->exceptionEvent($exception);
 
-            withScope(static function (Scope $scope) use ($exception, $context): void {
+            withScope(static function (Scope $scope) use ($exception, $context, $event): void {
                 $scope->setTag('source', 'exception_handler');
                 foreach ($context['tags'] as $key => $value) {
                     $scope->setTag($key, $value);
@@ -140,7 +149,7 @@ final class WatchdogReporter
                     $scope->setContext('saml', $context['extra']);
                 }
 
-                captureException($exception);
+                captureEvent($event, EventHint::fromArray(['exception' => $exception]));
             });
         });
     }
@@ -279,6 +288,42 @@ final class WatchdogReporter
             },
         );
         SentrySdk::init()->bindClient($builder->setTransport($this->transport)->getClient());
+    }
+
+    /**
+     * What Sentry\Client::addThrowableToEvent() builds, following the cause of SimpleSAMLphp errors too.
+     */
+    private function exceptionEvent(Throwable $exception): Event
+    {
+        $event = Event::createEvent();
+        $builder = SentrySdk::getCurrentHub()->getClient()?->getStacktraceBuilder();
+        if ($builder === null) {
+            return $event;
+        }
+
+        if ($exception instanceof ErrorException) {
+            $event->setLevel(Severity::fromError($exception->getSeverity()));
+        }
+
+        $exceptions = [];
+        foreach (SamlErrorClassifier::chain($exception) as $current) {
+            $bag = new ExceptionDataBag($current, null, new ExceptionMechanism(
+                ExceptionMechanism::TYPE_GENERIC,
+                true,
+                ['code' => $current->getCode()],
+            ));
+            if ($current instanceof UnserializableException) {
+                // Its PHP trace is where SimpleSAMLphp wrapped the cause, not where the cause was thrown
+                $bag->setType($current->getClass());
+                $event->setContext('cause', ['backtrace' => $current->getBacktrace()]);
+            } else {
+                $bag->setStacktrace($builder->buildFromException($current));
+            }
+            $exceptions[] = $bag;
+        }
+        $event->setExceptions($exceptions);
+
+        return $event;
     }
 
     private static function finishResponseFunction(): ?Closure

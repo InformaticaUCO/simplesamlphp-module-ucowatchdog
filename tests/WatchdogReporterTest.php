@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
+use ErrorException;
+use Exception;
+use LogicException;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use Sentry\Breadcrumb;
 use Sentry\ClientInterface;
 use Sentry\Event;
+use Sentry\ExceptionDataBag;
 use Sentry\SentrySdk;
+use Sentry\Severity;
 use Sentry\State\Scope;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\Error as SspError;
+use SimpleSAML\Error\Exception as SspException;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use Throwable;
 
+use function Sentry\captureException;
 use function Sentry\configureScope;
 
 final class WatchdogReporterTest extends TestCase
@@ -101,6 +110,95 @@ final class WatchdogReporterTest extends TestCase
         $this->reporter->finishRequest();
 
         $this->assertSame(['Earlier error'], $this->messages($transport->events));
+    }
+
+    public function testCauseOfASimpleSamlphpErrorIsInTheEvent(): void
+    {
+        $transport = $this->initReporter();
+
+        $this->reporter->handleException(
+            new SspError('PROCESSASSERTION', new RuntimeException('Signature validation failed', 7)),
+        );
+
+        $this->assertCount(1, $transport->events);
+        [$error, $cause] = $transport->events[0]->getExceptions();
+        $this->assertSame([SspError::class, 'PROCESSASSERTION'], [$error->getType(), $error->getValue()]);
+        $this->assertNotNull($error->getStacktrace());
+        $this->assertSame(
+            [RuntimeException::class, 'Signature validation failed'],
+            [$cause->getType(), $cause->getValue()],
+        );
+        $this->assertSame(['code' => 7], $cause->getMechanism()?->getData());
+        $this->assertNull($cause->getStacktrace(), 'The trace of the wrapper is not where the cause was thrown');
+        $this->assertStringStartsWith(
+            __FILE__ . ':',
+            $transport->events[0]->getContexts()['cause']['backtrace'][0],
+        );
+    }
+
+    public function testOrdinaryExceptionIsSentAsTheSdkSendsIt(): void
+    {
+        $transport = $this->initReporter();
+        $exception = new LogicException('Outer', 3, new ErrorException('Inner', 5, E_WARNING));
+        $warning = new ErrorException('Warning', 0, E_WARNING);
+
+        captureException($exception);
+        captureException($warning);
+        $this->reporter->handleException($exception);
+        $this->reporter->handleException($warning);
+
+        [$sdk, $sdkWarning, $own, $ownWarning] = $transport->events;
+        $this->assertCount(2, $own->getExceptions());
+        $this->assertEquals($sdk->getExceptions(), $own->getExceptions());
+        $this->assertEquals($sdk->getLevel(), $own->getLevel());
+        $this->assertEquals($sdkWarning->getExceptions(), $ownWarning->getExceptions());
+        $this->assertEquals(Severity::warning(), $ownWarning->getLevel());
+    }
+
+    public function testEveryExceptionOfALongChainIsSent(): void
+    {
+        $transport = $this->initReporter();
+        $exception = new SspError('PROCESSASSERTION', new SspException('Cause 0'));
+        for ($i = 1; $i <= 20; $i++) {
+            $exception = new RuntimeException('Previous ' . $i, 0, $exception);
+        }
+
+        $this->reporter->handleException($exception);
+
+        $exceptions = $transport->events[0]->getExceptions();
+        $this->assertCount(22, $exceptions);
+        $this->assertSame('Cause 0', $exceptions[21]->getValue());
+    }
+
+    public function testCyclicChainsEnd(): void
+    {
+        $transport = $this->initReporter();
+        $previous = new RuntimeException('Inner');
+        $cyclic = new RuntimeException('Outer', 0, $previous);
+        (new ReflectionProperty(Exception::class, 'previous'))->setValue($previous, $cyclic);
+        $ownCause = new class ('Its own cause') extends SspException {
+            public function getCause(): Throwable
+            {
+                return $this;
+            }
+        };
+
+        $this->reporter->handleException($cyclic);
+        $this->reporter->handleException($ownCause);
+
+        $this->assertSame(['Outer', 'Inner'], $this->values($transport->events[0]));
+        $this->assertSame(['Its own cause'], $this->values($transport->events[1]));
+    }
+
+    public function testOnlyTheOuterExceptionDecidesWhatIsIgnored(): void
+    {
+        $transport = $this->initReporter();
+
+        $this->reporter->handleException(new SspError('PROCESSASSERTION', new SspError('WRONGUSERPASS')));
+        $this->reporter->handleException(new SspError('WRONGUSERPASS', new RuntimeException('Boom')));
+
+        $this->assertCount(1, $transport->events);
+        $this->assertSame(['PROCESSASSERTION', 'WRONGUSERPASS'], $this->values($transport->events[0]));
     }
 
     public function testLogEventThatFailsStillCountsAndLeavesItsBreadcrumb(): void
@@ -191,7 +289,15 @@ final class WatchdogReporterTest extends TestCase
         // Not a literal: the lines of this file are sent as context of the frames
         $secret = bin2hex(random_bytes(6));
         $login = static function (string $username, string $password): never {
-            throw new SspError(['PROCESSASSERTION', 'password' => $password, 'reason' => 'LDAP down']);
+            $bind = static function (string $password): never {
+                throw new RuntimeException('Bind failed');
+            };
+            try {
+                $bind($password);
+            } catch (RuntimeException $e) {
+                $cause = new SspError(['UNHANDLEDEXCEPTION', 'token' => $password], $e);
+            }
+            throw new SspError(['PROCESSASSERTION', 'password' => $password, 'reason' => 'LDAP down'], $cause);
         };
 
         try {
@@ -209,6 +315,8 @@ final class WatchdogReporterTest extends TestCase
 
         $this->assertCount(1, $httpClient->bodies);
         $this->assertStringContainsString('LDAP down', $httpClient->bodies[0]);
+        $this->assertStringContainsString('Bind failed', $httpClient->bodies[0]);
+        $this->assertStringContainsString('\"token\":\"[Filtered]\"', $httpClient->bodies[0]);
         $this->assertStringContainsString('"saml_parameters":{"password":"[Filtered]"', $httpClient->bodies[0]);
         $this->assertStringNotContainsString($secret, $httpClient->bodies[0]);
     }
@@ -241,6 +349,17 @@ final class WatchdogReporterTest extends TestCase
     private function messages(array $items): array
     {
         return array_map(static fn (Event|Breadcrumb $item): ?string => $item->getMessage(), $items);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function values(Event $event): array
+    {
+        return array_map(
+            static fn (ExceptionDataBag $exception): string => $exception->getValue(),
+            $event->getExceptions(),
+        );
     }
 
     /**
