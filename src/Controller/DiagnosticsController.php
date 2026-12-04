@@ -12,13 +12,12 @@ use SimpleSAML\Locale\Translate;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\admin\Controller\Menu;
-use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Module\ucowatchdog\WatchdogStatus;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
 use SimpleSAML\XHTML\Template;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -56,12 +55,7 @@ final class DiagnosticsController
     {
         $this->authUtils->requireAdmin();
 
-        $status = $this->buildStatusData();
-        if (strtolower((string) $request->query->get('format', '')) === 'json') {
-            return new JsonResponse($status);
-        }
-
-        return $this->renderDiagnosticsTemplate($status);
+        return $this->renderDiagnosticsTemplate();
     }
 
     public function trigger(Request $request): Response
@@ -72,15 +66,12 @@ final class DiagnosticsController
             // Answered here instead of thrown: an exception would be reported as an event
             Logger::warning('ucowatchdog: diagnostics request rejected, missing or invalid CSRF token');
 
-            return $this->renderDiagnosticsTemplate(
-                $this->buildStatusData(),
-                [
-                    'type' => 'error',
-                    'message' => Translate::noop(
-                        'The request is not valid or the page has expired. Nothing was triggered; try again.',
-                    ),
-                ],
-            )->setStatusCode(Response::HTTP_FORBIDDEN);
+            return $this->renderDiagnosticsTemplate([
+                'type' => 'error',
+                'message' => Translate::noop(
+                    'The request is not valid or the page has expired. Nothing was triggered; try again.',
+                ),
+            ])->setStatusCode(Response::HTTP_FORBIDDEN);
         }
 
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
@@ -88,28 +79,22 @@ final class DiagnosticsController
         if ($type === 'reset') {
             $this->reporter->resetBreaker();
 
-            return $this->renderDiagnosticsTemplate(
-                $this->buildStatusData(),
-                [
-                    'type' => 'success',
-                    'message' => Translate::noop('Circuit breaker reset. The next event will be sent.'),
-                ],
-            );
+            return $this->renderDiagnosticsTemplate([
+                'type' => 'success',
+                'message' => Translate::noop('Circuit breaker reset. The next event will be sent.'),
+            ]);
         }
 
         if ($type === 'log') {
             Logger::notice('ucowatchdog diagnostic breadcrumb before error log');
             Logger::error('Diagnostic error log triggered from ucowatchdog admin page');
 
-            return $this->renderDiagnosticsTemplate(
-                $this->buildStatusData(),
-                [
-                    'type' => 'success',
-                    'message' => Translate::noop(
-                        'Test error logged with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard.',
-                    ),
-                ],
-            );
+            return $this->renderDiagnosticsTemplate([
+                'type' => 'success',
+                'message' => Translate::noop(
+                    'Test error logged with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard.',
+                ),
+            ]);
         }
 
         if ($type === 'exception') {
@@ -128,42 +113,19 @@ final class DiagnosticsController
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    private function buildStatusData(): array
-    {
-        $watchdogConfig = $this->reporter->getConfig();
-
-        return [
-            'enabled' => $this->reporter->isEnabled(),
-            'init_error' => $this->reporter->getInitError(),
-            'dsn_configured' => $watchdogConfig->isEnabled(),
-            'environment' => $watchdogConfig->environment,
-            'release' => $watchdogConfig->release,
-            'send_default_pii' => $watchdogConfig->sendDefaultPii,
-            ...WatchdogLoggingHandler::status(),
-            'log_capture_level' => $watchdogConfig->logCaptureLevel,
-            'max_log_events_per_request' => $watchdogConfig->maxLogEventsPerRequest,
-            'breaker_open' => $this->reporter->isBreakerOpen(),
-            'breaker_ttl' => $watchdogConfig->breakerTtl,
-            'ignored_error_codes' => $watchdogConfig->ignoredErrorCodes,
-            'errorreporting_form_enabled' => $this->config->getOptionalBoolean('errorreporting', true),
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $status
      * @param array{type: 'success'|'error', message: string}|null $flash
      */
-    private function renderDiagnosticsTemplate(array $status, ?array $flash = null): Template
+    private function renderDiagnosticsTemplate(?array $flash = null): Template
     {
+        // Before the template: building it logs lines, which can send a held error
+        $status = WatchdogStatus::read($this->reporter, $this->config);
+
         $t = new Template($this->config, 'ucowatchdog:diagnostics.twig');
         $t->data['status'] = $status;
         $t->data['flash'] = $flash;
         $t->data['csrfField'] = self::CSRF_FIELD;
         $t->data['csrfToken'] = $this->csrfToken();
         $t->data['triggerUrl'] = Module::getModuleURL('ucowatchdog/diagnostics/trigger');
-        $t->data['jsonStatusUrl'] = Module::getModuleURL('ucowatchdog/diagnostics', ['format' => 'json']);
 
         $this->menu->addOption('logout', $this->authUtils->getAdminLogoutURL(), Translate::noop('Log out'));
 

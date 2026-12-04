@@ -142,9 +142,6 @@ msgstr "Excepción de PHP no capturada (<code>RuntimeException</code>)"
 msgid "Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page."
 msgstr "Estas acciones sirven para comprobar que los errores llegan a la instancia de GlitchTip o Sentry con las etiquetas SAML esperadas y el <code>track_id</code>. Las pruebas de excepción muestran la página de error habitual de SimpleSAMLphp."
 
-msgid "View status as JSON"
-msgstr "Ver el estado en JSON"
-
 msgid "Watchdog error reporting diagnostics"
 msgstr "Diagnóstico del envío de errores de Watchdog"
 

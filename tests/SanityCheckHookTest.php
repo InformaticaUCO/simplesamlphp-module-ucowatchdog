@@ -6,6 +6,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -28,6 +29,8 @@ final class SanityCheckHookTest extends TestCase
     protected function tearDown(): void
     {
         Watchdog::reset();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
     }
 
@@ -42,6 +45,18 @@ final class SanityCheckHookTest extends TestCase
             '[ucowatchdog] Error reporting disabled (SENTRY_DSN / dsn is empty)',
             '[ucowatchdog] Inner logging handler: ' . CustomLoggingHandler::class,
         ], $hookinfo['info']);
+    }
+
+    public function testValidDsnIsInfoWithTheEnvironment(): void
+    {
+        Watchdog::install(new WatchdogReporter(
+            new WatchdogConfig(dsn: 'https://public@glitchtip.example.org/1', environment: 'staging'),
+        ));
+
+        $hookinfo = $this->runHook();
+
+        $this->assertSame([], $hookinfo['errors']);
+        $this->assertSame('[ucowatchdog] Error reporting enabled (environment: staging)', $hookinfo['info'][0]);
     }
 
     public function testMalformedDsnIsErrorWithReason(): void
@@ -88,6 +103,21 @@ final class SanityCheckHookTest extends TestCase
         $this->assertCount(2, $hookinfo['info']);
         $this->assertStringContainsString('Inner logging handler not in use', $hookinfo['info'][1]);
         $this->assertStringContainsString(ErrorLogLoggingHandler::class, $hookinfo['info'][1]);
+    }
+
+    public function testWorksWithoutSimpleSamlphpConfiguration(): void
+    {
+        Configuration::clearInternalState();
+        Configuration::setConfigDir(__DIR__ . '/missing');
+
+        try {
+            $hookinfo = $this->runHook();
+        } finally {
+            Configuration::clearInternalState();
+        }
+
+        $this->assertSame([], $hookinfo['errors']);
+        $this->assertCount(2, $hookinfo['info']);
     }
 
     /**

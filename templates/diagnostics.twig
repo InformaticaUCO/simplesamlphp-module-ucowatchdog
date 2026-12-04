@@ -18,9 +18,9 @@
             <tr>
                 <th>{{ 'Reporting active'|trans }}</th>
                 <td>
-                    {% if status.init_error is not null %}
-                        <strong class="ucowatchdog-ko">{{ 'Initialization failed'|trans }}</strong>: {{ status.init_error }}
-                    {% elseif status.enabled %}
+                    {% if status.reporting == 'failed' %}
+                        <strong class="ucowatchdog-ko">{{ 'Initialization failed'|trans }}</strong>: {{ status.reportingError }}
+                    {% elseif status.reporting == 'enabled' %}
                         <strong class="ucowatchdog-ok">{{ 'Enabled'|trans }}</strong> {{ '(DSN configured and SDK loaded)'|trans }}
                     {% else %}
                         <strong class="ucowatchdog-ko">{{ 'Disabled'|trans }}</strong> {{ '(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)'|trans|raw }}
@@ -30,8 +30,8 @@
             <tr>
                 <th>{{ 'Circuit breaker'|trans }}</th>
                 <td>
-                    {% if status.breaker_open %}
-                        <strong class="ucowatchdog-ko">{{ 'Open'|trans }}</strong> {{ '(collector unreachable; sending paused for up to %ttl% s)'|trans({'%ttl%': status.breaker_ttl}) }}
+                    {% if status.breakerOpen %}
+                        <strong class="ucowatchdog-ko">{{ 'Open'|trans }}</strong> {{ '(collector unreachable; sending paused for up to %ttl% s)'|trans({'%ttl%': status.breakerTtl}) }}
                         <form method="post" action="{{ triggerUrl }}" class="ucowatchdog-inline-form">
                             <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                             <input type="hidden" name="type" value="reset">
@@ -52,19 +52,19 @@
             </tr>
             <tr>
                 <th>{{ 'Send default PII'|trans }}</th>
-                <td><code>{{ status.send_default_pii ? 'true' : 'false' }}</code></td>
+                <td><code>{{ status.sendDefaultPii ? 'true' : 'false' }}</code></td>
             </tr>
             <tr>
                 <th>{{ 'Logging handler in use'|trans }}</th>
-                <td>{% if status.logging_handler is not null %}<code>{{ status.logging_handler }}</code>{% else %}<em>{{ 'none'|trans }}</em>{% endif %}</td>
+                <td>{% if status.loggingHandler is not null %}<code>{{ status.loggingHandler }}</code>{% else %}<em>{{ 'none'|trans }}</em>{% endif %}</td>
             </tr>
             <tr>
                 <th>{{ 'Inner logging handler'|trans }}</th>
                 <td>
-                    {% if status.inner_logging_handler_error is not null %}
-                        <strong class="ucowatchdog-ko">{{ 'Not usable'|trans }}</strong>: {{ status.inner_logging_handler_error }}
-                    {% elseif status.inner_logging_handler is not null %}
-                        <code>{{ status.inner_logging_handler }}</code>
+                    {% if status.logging == 'rejected' %}
+                        <strong class="ucowatchdog-ko">{{ 'Not usable'|trans }}</strong>: {{ status.loggingError }}
+                    {% elseif status.logging == 'in_use' %}
+                        <code>{{ status.innerLoggingHandler }}</code>
                     {% else %}
                         <strong class="ucowatchdog-ko">{{ 'Not in use'|trans }}</strong> {{ '(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)'|trans|raw }}
                     {% endif %}
@@ -72,13 +72,13 @@
             </tr>
             <tr>
                 <th>{{ 'Email error report form (<code>errorreporting</code>)'|trans|raw }}</th>
-                <td>{% if status.errorreporting_form_enabled %}{{ 'enabled'|trans }}{% else %}{{ 'disabled'|trans }}{% endif %}</td>
+                <td>{% if status.errorReportingFormEnabled %}{{ 'enabled'|trans }}{% else %}{{ 'disabled'|trans }}{% endif %}</td>
             </tr>
             <tr>
                 <th>{{ 'Ignored SAML error codes'|trans }}</th>
                 <td>
-                    {% if status.ignored_error_codes is not empty %}
-                        {% for code in status.ignored_error_codes %}
+                    {% if status.ignoredErrorCodes is not empty %}
+                        {% for code in status.ignoredErrorCodes %}
                             <code>{{ code }}</code>{% if not loop.last %}, {% endif %}
                         {% endfor %}
                     {% else %}
@@ -88,10 +88,6 @@
             </tr>
         </tbody>
     </table>
-
-    <p class="mb-4">
-        <a href="{{ jsonStatusUrl }}" class="pure-button">{{ 'View status as JSON'|trans }}</a>
-    </p>
 
     <h3>{{ 'Trigger diagnostic events'|trans }}</h3>
     <p>{{ 'Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page.'|trans|raw }}</p>
