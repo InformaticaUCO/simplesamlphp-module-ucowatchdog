@@ -176,6 +176,60 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertArrayNotHasKey('track_id', $ctx['tags']);
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function idpParameters(): array
+    {
+        return ['%IDP%' => ['%IDP%'], 'IDP' => ['IDP']];
+    }
+
+    #[DataProvider('idpParameters')]
+    public function testIdpParameterFillsItsOwnTag(string $parameter): void
+    {
+        $err = new Error([ErrorCodes::PROCESSASSERTION, $parameter => 'https://idp.example.org/']);
+
+        $tags = SamlErrorClassifier::extractContext($err)['tags'];
+        $this->assertSame('https://idp.example.org/', $tags['saml.idp_entity_id'] ?? null);
+        $this->assertArrayNotHasKey('saml.sp_entity_id', $tags);
+
+        $tags = SamlErrorClassifier::extractContext($err, null, ['spentityid' => 'https://sp.example.org/'])['tags'];
+        $this->assertSame('https://idp.example.org/', $tags['saml.idp_entity_id']);
+        $this->assertSame('https://sp.example.org/', $tags['saml.sp_entity_id']);
+    }
+
+    public function testTruncatesEveryTagTo200Characters(): void
+    {
+        $long = str_repeat('ñ', 201);
+        $tags = [
+            ...SamlErrorClassifier::extractContext(new SamlError($long, $long), $long)['tags'],
+            ...SamlErrorClassifier::extractContext(new AuthSource($long, 'LDAP down'))['tags'],
+            ...SamlErrorClassifier::extractContext(new Error([$long, '%SP%' => $long, '%IDP%' => $long]))['tags'],
+        ];
+        unset($tags['exception.class']);
+
+        $this->assertEquals(array_fill_keys([
+            'track_id',
+            'saml.error_code',
+            'saml.sp_entity_id',
+            'saml.idp_entity_id',
+            'saml.authsource',
+            'saml.status',
+            'saml.sub_status',
+        ], str_repeat('ñ', 200)), $tags);
+    }
+
+    public function testTruncatesSpEntityIdFromTheQuery(): void
+    {
+        $ctx = SamlErrorClassifier::extractContext(
+            new RuntimeException('Boom'),
+            null,
+            ['spentityid' => str_repeat('ñ', 201)],
+        );
+
+        $this->assertSame(str_repeat('ñ', 200), $ctx['tags']['saml.sp_entity_id']);
+    }
+
     public function testScrubsNestedSensitiveKeys(): void
     {
         $scrubbed = SamlErrorClassifier::scrubArray([

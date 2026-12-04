@@ -82,7 +82,7 @@ final class WatchdogReporter
         $config = $overrideConfig ?? self::loadConfig();
         self::$config = $config;
 
-        if (!$config->isEnabled() || !function_exists('Sentry\\init')) {
+        if (!$config->isEnabled()) {
             return;
         }
 
@@ -100,7 +100,6 @@ final class WatchdogReporter
             $options = [
                 'dsn' => $config->dsn,
                 'environment' => $config->environment,
-                'traces_sample_rate' => $config->tracesSampleRate,
                 'send_default_pii' => $config->sendDefaultPii,
                 'http_timeout' => $config->httpTimeout,
                 'http_connect_timeout' => $config->httpConnectTimeout,
@@ -131,7 +130,7 @@ final class WatchdogReporter
                             && !$integration instanceof ErrorListenerIntegration,
                     ));
                 },
-                'before_send' => static function (Event $event): ?Event {
+                'before_send' => static function (Event $event): Event {
                     return self::scrubEvent($event);
                 },
             ];
@@ -163,9 +162,7 @@ final class WatchdogReporter
 
     public static function isEnabled(): bool
     {
-        return self::getConfig()->isEnabled()
-            && self::$initError === null
-            && function_exists('Sentry\\captureException');
+        return self::getConfig()->isEnabled() && self::$initError === null;
     }
 
     public static function getInitError(): ?string
@@ -348,12 +345,10 @@ final class WatchdogReporter
     private static function loadConfig(): WatchdogConfig
     {
         try {
-            if (class_exists(Configuration::class)) {
-                $moduleConfig = Configuration::getOptionalConfig('module_ucowatchdog.php');
-                $raw = $moduleConfig->toArray();
-                if ($raw !== []) {
-                    return WatchdogConfig::fromArray($raw);
-                }
+            $moduleConfig = Configuration::getOptionalConfig('module_ucowatchdog.php');
+            $raw = $moduleConfig->toArray();
+            if ($raw !== []) {
+                return WatchdogConfig::fromArray($raw);
             }
         } catch (Throwable) {
             // Fall back to standard environment variables if SSP config is unavailable
@@ -364,7 +359,6 @@ final class WatchdogReporter
             'dsn' => getenv('SENTRY_DSN') ?: '',
             'environment' => getenv('SENTRY_ENVIRONMENT') ?: 'production',
             'release' => getenv('SENTRY_RELEASE') ?: null,
-            'traces_sample_rate' => getenv('SENTRY_TRACES_SAMPLE_RATE') ?: 0.0,
         ];
 
         if ($ignoredCodesEnv !== false && trim($ignoredCodesEnv) !== '') {
@@ -388,12 +382,10 @@ final class WatchdogReporter
     private static function safeGetTrackId(): ?string
     {
         try {
-            if (class_exists(Session::class)) {
-                $session = Session::getSessionFromRequest();
-                $trackId = $session->getTrackID();
-                if ($trackId !== '' && $trackId !== Logger::NO_TRACKID) {
-                    return $trackId;
-                }
+            $session = Session::getSessionFromRequest();
+            $trackId = $session->getTrackID();
+            if ($trackId !== '' && $trackId !== Logger::NO_TRACKID) {
+                return $trackId;
             }
         } catch (Throwable) {
             // Session may not be available (e.g. CriticalConfigurationError or DB down)
@@ -405,7 +397,7 @@ final class WatchdogReporter
     private static function scrubEvent(Event $event): Event
     {
         $request = $event->getRequest();
-        if (is_array($request) && $request !== []) {
+        if ($request !== []) {
             if (isset($request['headers']) && is_array($request['headers'])) {
                 $request['headers'] = SamlErrorClassifier::scrubArray($request['headers']);
             }

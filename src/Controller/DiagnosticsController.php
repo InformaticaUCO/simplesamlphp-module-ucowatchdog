@@ -135,7 +135,6 @@ final class DiagnosticsController
             'dsn_configured' => $watchdogConfig->isEnabled(),
             'environment' => $watchdogConfig->environment,
             'release' => $watchdogConfig->release,
-            'traces_sample_rate' => $watchdogConfig->tracesSampleRate,
             'send_default_pii' => $watchdogConfig->sendDefaultPii,
             'inner_logging_handler' => $watchdogConfig->innerLoggingHandler,
             'log_capture_level' => $watchdogConfig->logCaptureLevel,

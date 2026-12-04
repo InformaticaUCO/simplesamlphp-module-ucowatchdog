@@ -369,9 +369,9 @@ final class DiagnosticsControllerTest extends TestCase
 
     private function tokenFrom(string $html): string
     {
-        $this->assertSame(1, preg_match('/name="csrf_token" value="([^"]+)"/', $html, $matches));
+        preg_match('/name="csrf_token" value="([^"]+)"/', $html, $matches);
 
-        return $matches[1];
+        return $matches[1] ?? self::fail('CSRF token not found');
     }
 
     /**

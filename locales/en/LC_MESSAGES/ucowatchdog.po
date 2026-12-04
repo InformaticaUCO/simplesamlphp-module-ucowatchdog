@@ -112,9 +112,6 @@ msgstr "Test error logged with a preceding breadcrumb. Check your GlitchTip/Sent
 msgid "The request is not valid or the page has expired. Nothing was triggered; try again."
 msgstr "The request is not valid or the page has expired. Nothing was triggered; try again."
 
-msgid "Traces sample rate"
-msgstr "Traces sample rate"
-
 msgid "Trigger diagnostic events"
 msgstr "Trigger diagnostic events"
 

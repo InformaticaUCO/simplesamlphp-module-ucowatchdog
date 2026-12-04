@@ -17,7 +17,6 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame('', $config->dsn);
         $this->assertSame('production', $config->environment);
         $this->assertNull($config->release);
-        $this->assertSame(0.0, $config->tracesSampleRate);
         $this->assertFalse($config->sendDefaultPii);
         $this->assertSame(2.0, $config->httpTimeout);
         $this->assertSame(1.0, $config->httpConnectTimeout);
@@ -35,7 +34,6 @@ final class WatchdogConfigTest extends TestCase
             'dsn' => '  https://key@glitchtip.example.org/1  ',
             'environment' => 'staging',
             'release' => 'idp@2.5.0',
-            'traces_sample_rate' => '0.25',
             'send_default_pii' => true,
             'http_timeout' => 5.0,
             'http_connect_timeout' => 1.5,
@@ -51,7 +49,6 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame('https://key@glitchtip.example.org/1', $config->dsn);
         $this->assertSame('staging', $config->environment);
         $this->assertSame('idp@2.5.0', $config->release);
-        $this->assertSame(0.25, $config->tracesSampleRate);
         $this->assertTrue($config->sendDefaultPii);
         $this->assertSame(5.0, $config->httpTimeout);
         $this->assertSame(1.5, $config->httpConnectTimeout);
@@ -61,5 +58,13 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame('/var/cache/idp', $config->breakerDir);
         $this->assertSame(['NOSTATE', 'CUSTOM_NOISE'], $config->ignoredErrorCodes);
         $this->assertSame(['RuntimeException'], $config->ignoredExceptions);
+    }
+
+    public function testIgnoresTheRemovedTracesSampleRateOption(): void
+    {
+        $this->assertEquals(
+            WatchdogConfig::fromArray(['dsn' => 'https://key@glitchtip.example.org/1']),
+            WatchdogConfig::fromArray(['dsn' => 'https://key@glitchtip.example.org/1', 'traces_sample_rate' => 0.25]),
+        );
     }
 }

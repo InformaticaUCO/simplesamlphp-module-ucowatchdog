@@ -14,6 +14,9 @@ final class SamlErrorClassifier
 {
     public const REDACTED = '[Filtered]';
 
+    /** Sentry's limit for tag values, which the SDK does not enforce. */
+    private const MAX_TAG_LENGTH = 200;
+
     public static function shouldIgnore(Throwable $exception, WatchdogConfig $config): bool
     {
         foreach ($config->ignoredExceptions as $ignoredClass) {
@@ -62,9 +65,13 @@ final class SamlErrorClassifier
                     if (!isset($extra['saml_parameters'])) {
                         $extra['saml_parameters'] = $sanitized;
                     }
-                    $spEntityId = self::extractEntityIdFromParams($params);
+                    $spEntityId = self::firstParam($params, ['%ENTITYID%', 'ENTITYID', '%SP%', 'SP']);
                     if ($spEntityId !== null && !isset($tags['saml.sp_entity_id'])) {
                         $tags['saml.sp_entity_id'] = $spEntityId;
+                    }
+                    $idpEntityId = self::firstParam($params, ['%IDP%', 'IDP']);
+                    if ($idpEntityId !== null && !isset($tags['saml.idp_entity_id'])) {
+                        $tags['saml.idp_entity_id'] = $idpEntityId;
                     }
                 }
             }
@@ -109,7 +116,10 @@ final class SamlErrorClassifier
         }
 
         return [
-            'tags' => $tags,
+            'tags' => array_map(
+                static fn (string $value): string => mb_substr($value, 0, self::MAX_TAG_LENGTH, 'UTF-8'),
+                $tags,
+            ),
             'extra' => $extra,
         ];
     }
@@ -186,10 +196,11 @@ final class SamlErrorClassifier
 
     /**
      * @param array<mixed> $params
+     * @param string[] $keys
      */
-    private static function extractEntityIdFromParams(array $params): ?string
+    private static function firstParam(array $params, array $keys): ?string
     {
-        foreach (['%ENTITYID%', 'ENTITYID', '%SP%', 'SP', '%IDP%', 'IDP'] as $key) {
+        foreach ($keys as $key) {
             if (isset($params[$key]) && is_string($params[$key]) && trim($params[$key]) !== '') {
                 return trim($params[$key]);
             }
