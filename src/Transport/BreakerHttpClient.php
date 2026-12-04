@@ -20,10 +20,13 @@ final class BreakerHttpClient implements HttpClientInterface
     // Covers the rest of the request when the marker cannot be written
     private bool $failed = false;
 
+    /**
+     * @param ?Closure(FailureOutcome): void $onFailure
+     */
     public function __construct(
         private readonly HttpClientInterface $inner,
         private readonly CircuitBreaker $breaker,
-        private readonly ?Closure $onTrip = null,
+        private readonly ?Closure $onFailure = null,
     ) {
     }
 
@@ -53,8 +56,9 @@ final class BreakerHttpClient implements HttpClientInterface
     private function fail(): void
     {
         $this->failed = true;
-        if ($this->breaker->recordFailure() && $this->onTrip !== null) {
-            ($this->onTrip)();
+        $outcome = $this->breaker->recordFailure();
+        if ($outcome !== null && $this->onFailure !== null) {
+            ($this->onFailure)($outcome);
         }
     }
 }

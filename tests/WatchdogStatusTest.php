@@ -89,6 +89,36 @@ final class WatchdogStatusTest extends TestCase
         $this->assertSame(45, $after->breakerTtl);
     }
 
+    /**
+     * @return array<string, array{string, int, ?string, bool}>
+     */
+    public static function breakerDirectories(): array
+    {
+        return [
+            'usable' => [self::DSN, 60, '', false],
+            'missing' => [self::DSN, 60, '/missing', true],
+            'none' => [self::DSN, 60, null, true],
+            'missing, without a TTL' => [self::DSN, 0, '/missing', false],
+            'none, without a TTL' => [self::DSN, 0, null, false],
+            'missing, reporting disabled' => ['', 60, '/missing', false],
+            'missing, reporting failed' => ['not-a-dsn', 60, '/missing', false],
+        ];
+    }
+
+    #[DataProvider('breakerDirectories')]
+    public function testTellsWhenThePauseCannotBeShared(string $dsn, int $ttl, ?string $path, bool $expected): void
+    {
+        $dir = $path === null ? null : $this->breakerDir . $path;
+
+        $status = WatchdogStatus::read(
+            $this->useReporter(new WatchdogConfig(dsn: $dsn, breakerTtl: $ttl, breakerDir: $dir)),
+        );
+
+        $this->assertSame($expected, $status->breakerNotShared);
+        $this->assertSame($dir, $status->breakerDir);
+        $this->assertSame([], glob($this->breakerDir . '/*'));
+    }
+
     public function testBreakerOpenedByTheLineThatCreatesTheHandlerIsReported(): void
     {
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([

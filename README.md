@@ -19,7 +19,7 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
   - Under other SAPIs (mod_php, CLI) events are sent when captured and the user waits for the collector, up to `http_timeout` per event.
 - **Circuit breaker for an unreachable collector**:
   - After a failed send (network error, timeout or 5xx) nothing is sent for `breaker_ttl` seconds (default `60`), in any request. Then a single request retries.
-  - State is a marker file in SimpleSAMLphp's `cachedir` (or `breaker_dir`). If it cannot be written, the pause only covers the failing request.
+  - State is a marker file in SimpleSAMLphp's `cachedir` (or `breaker_dir`). If it cannot be written, the pause only covers the failing request: each failing request logs a warning with the reason, and the diagnostics page and the sanity check show the problem beforehand. The directory is never created.
   - Covers every send, including fatal errors captured by the SDK. A warning is logged when it trips; the diagnostics page shows its state and can reset it.
 - **Configurable SAML client-noise filter**:
   - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
@@ -108,6 +108,7 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
 2. Open **Admin → Configuration** — you will see:
    - A sanity check line showing whether Watchdog reporting is enabled.
    - A sanity check line showing the inner logging handler in use, or why it cannot be used.
+   - An error if the circuit breaker marker cannot be written (not with `breaker_ttl => 0`).
    - A **Watchdog error reporting diagnostics** link under the configuration tools.
 3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings and trigger test events:
    - **SAML Error (`MetadataNotFound`)**: verifies SAML tags, `track_id`, and error page rendering.

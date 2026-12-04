@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Closure;
 use RuntimeException;
 use Sentry\Event;
 use Sentry\SentrySdk;
+use Sentry\State\Scope;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
@@ -17,6 +19,7 @@ use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
 use function Sentry\captureMessage;
+use function Sentry\configureScope;
 
 final class DeferredSendTest extends TestCase
 {
@@ -204,6 +207,37 @@ final class DeferredSendTest extends TestCase
         $this->assertSame($lastEvent, SentrySdk::getCurrentHub()->getLastEventId());
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWarningOfAPauseThatIsNotSharedIsLoggedOnceWithoutBecomingAnEvent(bool $canFinish): void
+    {
+        $http = (new FakeHttpClient())->unreachable();
+        $this->initReporter(
+            canFinish: $canFinish,
+            http: $http,
+            logCaptureLevel: Logger::WARNING,
+            breakerDir: $this->dir . '/missing',
+        );
+        $captured = [];
+        configureScope(static function (Scope $scope) use (&$captured): void {
+            $scope->addEventProcessor(static function (Event $event) use (&$captured): Event {
+                $captured[] = $event->getMessage();
+
+                return $event;
+            });
+        });
+
+        foreach (['One', 'Two', 'Three'] as $message) {
+            $this->reporter->handleLog(Logger::ERR, $message);
+        }
+        $this->reporter->finishRequest();
+        $this->reporter->finishRequest();
+
+        $this->assertSame(1, $http->attempts);
+        $this->assertCount(1, preg_grep('/paused for this request only$/', self::$logged) ?: []);
+        $this->assertSame(['One', 'Two', 'Three'], $captured);
+    }
+
     public function testFailuresWhileDrainingNeverSurface(): void
     {
         $this->initReporter(failing: true, finish: static function (): void {
@@ -240,6 +274,7 @@ final class DeferredSendTest extends TestCase
         ?Closure $finish = null,
         int $logCaptureLevel = Logger::ERR,
         bool $failing = false,
+        ?string $breakerDir = null,
     ): RecordingTransport {
         $record = function (string $entry): void {
             $this->timeline[] = $entry;
@@ -256,7 +291,7 @@ final class DeferredSendTest extends TestCase
                 dsn: self::DSN,
                 logCaptureLevel: $logCaptureLevel,
                 maxLogEventsPerRequest: $maxLogEvents,
-                breakerDir: $this->dir,
+                breakerDir: $breakerDir ?? $this->dir,
             ),
             $http === null ? $transport : null,
             $http,

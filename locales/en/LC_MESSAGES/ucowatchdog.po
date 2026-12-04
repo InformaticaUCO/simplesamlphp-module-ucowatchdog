@@ -16,8 +16,14 @@ msgstr "(DSN configured and SDK loaded)"
 msgid "(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)"
 msgstr "(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)"
 
+msgid "(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)"
+msgstr "(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)"
+
 msgid "(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)"
 msgstr "(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)"
+
+msgid "(the marker file cannot be written in %dir%; after a failed send, other requests keep trying)"
+msgstr "(the marker file cannot be written in %dir%; after a failed send, other requests keep trying)"
 
 msgid "Action"
 msgstr "Action"
@@ -96,6 +102,9 @@ msgstr "not set"
 
 msgid "Open"
 msgstr "Open"
+
+msgid "Pause not shared between requests"
+msgstr "Pause not shared between requests"
 
 msgid "Release"
 msgstr "Release"

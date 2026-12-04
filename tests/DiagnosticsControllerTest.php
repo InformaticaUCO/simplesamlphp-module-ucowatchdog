@@ -279,6 +279,90 @@ final class DiagnosticsControllerTest extends TestCase
         $this->assertFalse($this->reporter->isBreakerOpen());
     }
 
+    /**
+     * @return array<string, array{string, ?string, string}>
+     */
+    public static function unusableBreakerDirectories(): array
+    {
+        return [
+            'escaped directory' => [
+                'en',
+                __FILE__ . '/<b>cache</b>',
+                'Pause not shared between requests</strong> (the marker file cannot be written in '
+                    . __FILE__ . '/&lt;b&gt;cache&lt;/b&gt;;',
+            ],
+            'none' => [
+                'en',
+                null,
+                'Pause not shared between requests</strong> '
+                    . '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set;',
+            ],
+            'directory, in Spanish' => [
+                'es',
+                __FILE__ . '/cache',
+                'La pausa no se comparte entre peticiones</strong> (no se puede escribir el fichero de estado en '
+                    . __FILE__ . '/cache;',
+            ],
+            'none, in Spanish' => [
+                'es',
+                null,
+                'La pausa no se comparte entre peticiones</strong> '
+                    . '(no se ha definido ni <code>breaker_dir</code> ni <code>cachedir</code>;',
+            ],
+        ];
+    }
+
+    #[DataProvider('unusableBreakerDirectories')]
+    public function testShowsThatThePauseCannotBeShared(string $language, ?string $dir, string $expected): void
+    {
+        $this->useLanguage($language);
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN, breakerDir: $dir)));
+
+        $html = $this->html($this->controller()->index(new Request()));
+
+        $this->assertStringContainsString('<strong class="ucowatchdog-ko">' . $expected, $html);
+        $this->assertStringNotContainsString('>Closed<', $html);
+        $this->assertStringNotContainsString('>Cerrado<', $html);
+    }
+
+    public function testOpenBreakerWhoseMarkerCannotBeWrittenKeepsTheResetButton(): void
+    {
+        if (!is_file('/etc/passwd') || is_writable('/etc/passwd')) {
+            $this->markTestSkipped('Needs a file that this user cannot touch');
+        }
+        $this->initReporter(breakerOpen: true);
+        $marker = (glob($this->breakerDir . '/*') ?: [])[0];
+        unlink($marker);
+        symlink('/etc/passwd', $marker);
+        $this->useReporter(new WatchdogReporter(
+            new WatchdogConfig(dsn: self::DSN, breakerTtl: PHP_INT_MAX, breakerDir: $this->breakerDir),
+        ));
+
+        $html = $this->html($this->controller()->index(new Request()));
+
+        $this->assertStringContainsString('>Open</strong>', $html);
+        $this->assertStringContainsString('value="reset"', $html);
+        $this->assertStringContainsString('Pause not shared between requests', $html);
+    }
+
+    public function testShowsNothingNewWhenThePauseCanBeSharedOrIsNotMeantToBe(): void
+    {
+        $configs = [
+            new WatchdogConfig(dsn: self::DSN, breakerDir: sys_get_temp_dir()),
+            new WatchdogConfig(dsn: self::DSN, breakerTtl: 0),
+            new WatchdogConfig(),
+            new WatchdogConfig(dsn: 'not-a-dsn'),
+        ];
+
+        foreach ($configs as $config) {
+            $this->useReporter(new WatchdogReporter($config));
+            $html = $this->html($this->controller()->index(new Request()));
+
+            $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
+            $this->assertStringNotContainsString('Pause not shared', $html);
+        }
+    }
+
     public function testPageHasNoInlineStylesOrScripts(): void
     {
         $this->initReporter(breakerOpen: true);
