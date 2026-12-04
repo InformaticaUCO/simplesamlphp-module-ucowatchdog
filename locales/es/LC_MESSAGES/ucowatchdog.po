@@ -8,7 +8,7 @@ msgstr ""
 "X-Domain: ucowatchdog\n"
 
 msgid "(collector unreachable; sending paused for up to %ttl% s)"
-msgstr "(no se puede contactar con el recolector; envío en pausa durante %ttl% s como máximo)"
+msgstr "(no se puede contactar con el «collector»; envío en pausa durante %ttl% s como máximo)"
 
 msgid "(DSN configured and SDK loaded)"
 msgstr "(DSN configurado y SDK cargado)"
@@ -20,10 +20,10 @@ msgid "Action"
 msgstr "Acción"
 
 msgid "Circuit breaker"
-msgstr "Cortacircuitos"
+msgstr "Circuit breaker"
 
 msgid "Circuit breaker reset. The next event will be sent."
-msgstr "Cortacircuitos restablecido. El próximo evento se enviará."
+msgstr "«Circuit breaker» restablecido. El próximo evento se enviará."
 
 msgid "Closed"
 msgstr "Cerrado"
@@ -71,7 +71,7 @@ msgid "Initialization failed"
 msgstr "Error de inicialización"
 
 msgid "Inner logging handler"
-msgstr "Gestor de registro interno"
+msgstr "«Logging handler» interno"
 
 msgid "Logger error (<code>Logger::error()</code>)"
 msgstr "Error de registro (<code>Logger::error()</code>)"
