@@ -1,0 +1,27 @@
+.ucowatchdog-table {
+  width: 100%;
+}
+
+.ucowatchdog-table th {
+  text-align: left;
+}
+
+.ucowatchdog-status th {
+  width: 35%;
+}
+
+.ucowatchdog-action {
+  width: 180px;
+}
+
+.ucowatchdog-ok {
+  color: #1b5e20;
+}
+
+.ucowatchdog-ko {
+  color: #b71c1c;
+}
+
+.ucowatchdog-inline-form {
+  display: inline;
+}

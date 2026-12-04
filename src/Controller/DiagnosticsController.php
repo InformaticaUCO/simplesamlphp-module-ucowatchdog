@@ -13,6 +13,7 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Session;
 use SimpleSAML\Utils;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,18 +26,25 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class DiagnosticsController
 {
+    private const CSRF_FIELD = 'csrf_token';
+    private const CSRF_DATA_TYPE = 'ucowatchdog:csrf';
+    private const CSRF_DATA_ID = 'diagnostics';
+
     private Configuration $config;
     private Utils\Auth $authUtils;
     private Menu $menu;
+    private Session $session;
 
     public function __construct(
         ?Configuration $config = null,
         ?Utils\Auth $authUtils = null,
         ?Menu $menu = null,
+        ?Session $session = null,
     ) {
         $this->config = $config ?? Configuration::getInstance();
         $this->authUtils = $authUtils ?? new Utils\Auth();
         $this->menu = $menu ?? new Menu();
+        $this->session = $session ?? Session::getSessionFromRequest();
     }
 
     public function index(Request $request): Response
@@ -55,6 +63,21 @@ final class DiagnosticsController
     {
         $this->authUtils->requireAdmin();
 
+        if (!$this->isCsrfTokenValid($request)) {
+            // Answered here instead of thrown: an exception would be reported as an event
+            Logger::warning('ucowatchdog: diagnostics request rejected, missing or invalid CSRF token');
+
+            return $this->renderDiagnosticsTemplate(
+                $this->buildStatusData(),
+                [
+                    'type' => 'error',
+                    'message' => Translate::noop(
+                        'The request is not valid or the page has expired. Nothing was triggered; try again.',
+                    ),
+                ],
+            )->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
 
         if ($type === 'reset') {
@@ -62,7 +85,10 @@ final class DiagnosticsController
 
             return $this->renderDiagnosticsTemplate(
                 $this->buildStatusData(),
-                ['type' => 'reset', 'message' => 'Circuit breaker reset. The next event will be sent.'],
+                [
+                    'type' => 'success',
+                    'message' => Translate::noop('Circuit breaker reset. The next event will be sent.'),
+                ],
             );
         }
 
@@ -73,8 +99,10 @@ final class DiagnosticsController
             return $this->renderDiagnosticsTemplate(
                 $this->buildStatusData(),
                 [
-                    'type' => 'log',
-                    'message' => 'Test error logged via SimpleSAML\\Logger::error() with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard.',
+                    'type' => 'success',
+                    'message' => Translate::noop(
+                        'Test error logged with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard.',
+                    ),
                 ],
             );
         }
@@ -121,19 +149,45 @@ final class DiagnosticsController
 
     /**
      * @param array<string, mixed> $status
-     * @param array{type: string, message: string}|null $flash
+     * @param array{type: 'success'|'error', message: string}|null $flash
      */
     private function renderDiagnosticsTemplate(array $status, ?array $flash = null): Template
     {
         $t = new Template($this->config, 'ucowatchdog:diagnostics.twig');
-        $t->data['pagetitle'] = 'Watchdog Error Reporting Diagnostics';
         $t->data['status'] = $status;
         $t->data['flash'] = $flash;
+        $t->data['csrfField'] = self::CSRF_FIELD;
+        $t->data['csrfToken'] = $this->csrfToken();
         $t->data['triggerUrl'] = Module::getModuleURL('ucowatchdog/diagnostics/trigger');
         $t->data['jsonStatusUrl'] = Module::getModuleURL('ucowatchdog/diagnostics', ['format' => 'json']);
 
         $this->menu->addOption('logout', $this->authUtils->getAdminLogoutURL(), Translate::noop('Log out'));
 
         return $this->menu->insert($t);
+    }
+
+    private function csrfToken(): string
+    {
+        $token = $this->session->getData(self::CSRF_DATA_TYPE, self::CSRF_DATA_ID);
+        if (!is_string($token) || $token === '') {
+            $token = bin2hex(random_bytes(32));
+            $this->session->setData(
+                self::CSRF_DATA_TYPE,
+                self::CSRF_DATA_ID,
+                $token,
+                Session::DATA_TIMEOUT_SESSION_END,
+            );
+        }
+
+        return $token;
+    }
+
+    private function isCsrfTokenValid(Request $request): bool
+    {
+        $expected = $this->session->getData(self::CSRF_DATA_TYPE, self::CSRF_DATA_ID);
+        // all(): InputBag::get() throws on a non-scalar value
+        $given = $request->request->all()[self::CSRF_FIELD] ?? null;
+
+        return is_string($expected) && $expected !== '' && is_string($given) && hash_equals($expected, $given);
     }
 }
