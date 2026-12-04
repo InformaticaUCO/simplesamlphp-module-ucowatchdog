@@ -39,13 +39,23 @@ final class WatchdogConfig
         'authorization',
         'cookie',
         'set-cookie',
-        'samlrequest',
         'samlresponse',
         'php_auth_pw',
         'simplesamlsessionid',
         'simplesamlauthtoken',
         'state',
         'authstate',
+    ];
+
+    /**
+     * Request body fields whose value is sent; any other value may be a credential.
+     *
+     * @var string[]
+     */
+    public const BODY_ALLOWED_KEYS = [
+        'samlrequest',
+        'relaystate',
+        'username',
     ];
 
     /**

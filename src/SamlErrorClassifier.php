@@ -151,6 +151,27 @@ final class SamlErrorClassifier
         return $result;
     }
 
+    /**
+     * Keep the field names of a request body and only the values of allow-listed fields.
+     *
+     * @return array<mixed>|string
+     */
+    public static function scrubBody(mixed $body): array|string
+    {
+        if (!is_array($body)) {
+            return self::REDACTED;
+        }
+
+        $result = [];
+        foreach ($body as $key => $value) {
+            $allowed = is_string($key) && is_string($value)
+                && in_array(strtolower($key), WatchdogConfig::BODY_ALLOWED_KEYS, true);
+            $result[$key] = $allowed ? $value : self::REDACTED;
+        }
+
+        return $result;
+    }
+
     public static function isSensitiveKey(string $key): bool
     {
         $normalized = strtolower(trim($key, " \t\n\r\0\x0B%"));

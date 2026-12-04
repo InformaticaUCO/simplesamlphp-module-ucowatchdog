@@ -7,6 +7,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Sentry\Event;
+use Sentry\State\Scope;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
@@ -15,6 +16,8 @@ use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+
+use function Sentry\configureScope;
 
 final class WatchdogReporterTest extends TestCase
 {
@@ -115,6 +118,65 @@ final class WatchdogReporterTest extends TestCase
         $this->assertCount(2, $transport->events);
         $this->assertSame('Earlier error', $transport->events[0]->getMessage());
         $this->assertSame('exception_handler', $transport->events[1]->getTags()['source']);
+    }
+
+    public function testRequestBodyKeepsOnlyAllowListedValues(): void
+    {
+        $transport = $this->initReporter();
+        $this->attachRequest([
+            'url' => 'https://idp.example.org/sso?SAMLRequest=abc&RelayState=xyz',
+            'query_string' => 'SAMLRequest=abc&RelayState=xyz',
+            'data' => [
+                'username' => 'jdoe',
+                'password' => 'hunter2',
+                'otp' => '123456',
+                'AuthState' => '_123',
+                'SAMLRequest' => 'fZJNb',
+                'nested' => ['username' => 'jdoe'],
+            ],
+        ]);
+
+        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
+        WatchdogReporter::flushPendingLog();
+
+        $request = $transport->events[0]->getRequest();
+        $this->assertSame([
+            'username' => 'jdoe',
+            'password' => '[Filtered]',
+            'otp' => '[Filtered]',
+            'AuthState' => '[Filtered]',
+            'SAMLRequest' => 'fZJNb',
+            'nested' => '[Filtered]',
+        ], $request['data']);
+        $this->assertSame('https://idp.example.org/sso?SAMLRequest=abc&RelayState=xyz', $request['url']);
+        $this->assertSame('SAMLRequest=abc&RelayState=xyz', $request['query_string']);
+    }
+
+    public function testNonKeyValueRequestBodyIsReplaced(): void
+    {
+        $transport = $this->initReporter();
+        $this->attachRequest(['data' => 'otp=123456']);
+
+        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
+        WatchdogReporter::flushPendingLog();
+
+        $this->assertSame('[Filtered]', $transport->events[0]->getRequest()['data']);
+    }
+
+    /**
+     * The SDK attaches no request under CLI, so tests inject one.
+     *
+     * @param array<string, mixed> $request
+     */
+    private function attachRequest(array $request): void
+    {
+        configureScope(static function (Scope $scope) use ($request): void {
+            $scope->addEventProcessor(static function (Event $event) use ($request): Event {
+                $event->setRequest($request);
+
+                return $event;
+            });
+        });
     }
 
     private function initReporter(int $maxLogEvents = 5): TransportInterface
