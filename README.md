@@ -21,7 +21,7 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 
 ## Requirements
 
-- PHP `>= 8.2` with `ext-curl`, `ext-json`, `ext-mbstring`
+- PHP `>= 8.3` with `ext-curl`, `ext-json`, `ext-mbstring`
 - SimpleSAMLphp `^2.5`
 
 ## Installation
