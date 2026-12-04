@@ -13,7 +13,7 @@ final class CircuitBreaker
 
     public function __construct(?string $dir, private readonly int $ttl, string $key)
     {
-        $this->marker = $dir === null || $dir === ''
+        $this->marker = $ttl <= 0 || $dir === null || $dir === ''
             ? null
             : rtrim($dir, '/') . '/ucowatchdog-breaker-' . substr(hash('sha256', $key), 0, 16);
     }
@@ -43,17 +43,41 @@ final class CircuitBreaker
     }
 
     /**
-     * @return bool whether this failure opened the breaker (false for a failed retry)
+     * @return ?FailureOutcome null without a TTL: the pause is not meant to be shared
      */
-    public function recordFailure(): bool
+    public function recordFailure(): ?FailureOutcome
     {
-        if ($this->marker === null) {
-            return false;
+        if ($this->ttl <= 0) {
+            return null;
         }
 
         $existed = $this->age() !== null;
+        if ($this->marker === null || !@touch($this->marker)) {
+            return FailureOutcome::NotShared;
+        }
 
-        return @touch($this->marker) && !$existed;
+        return $existed ? FailureOutcome::AlreadyOpen : FailureOutcome::Opened;
+    }
+
+    /**
+     * Whether a failure would not reach other requests. Always false without a TTL.
+     */
+    public function cannotShare(): bool
+    {
+        if ($this->ttl <= 0) {
+            return false;
+        }
+        if ($this->marker === null) {
+            return true;
+        }
+        // Also clears the stat cache for the checks below
+        if ($this->age() !== null) {
+            return !is_writable($this->marker);
+        }
+
+        $dir = dirname($this->marker);
+
+        return !@is_dir($dir) || !@is_writable($dir);
     }
 
     public function reset(): void

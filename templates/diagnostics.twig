@@ -37,8 +37,17 @@
                             <input type="hidden" name="type" value="reset">
                             <button type="submit" class="pure-button">{{ 'Reset'|trans }}</button>
                         </form>
-                    {% else %}
+                    {% elseif not status.breakerNotShared %}
                         <strong class="ucowatchdog-ok">{{ 'Closed'|trans }}</strong>
+                    {% endif %}
+                    {% if status.breakerNotShared %}
+                        <div>
+                            <strong class="ucowatchdog-ko">{{ 'Pause not shared between requests'|trans }}</strong>
+                            {%- if status.breakerDir is null %} {{ '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)'|trans|raw }}
+                            {%- else %} {{ '(the marker file cannot be written in %dir%; after a failed send, other requests keep trying)'|trans({'%dir%': status.breakerDir}) }}
+                            {%- endif %}
+
+                        </div>
                     {% endif %}
                 </td>
             </tr>

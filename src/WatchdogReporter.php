@@ -28,6 +28,7 @@ use SimpleSAML\Module\ucowatchdog\Logger\SentryLogSink;
 use SimpleSAML\Module\ucowatchdog\Transport\BreakerHttpClient;
 use SimpleSAML\Module\ucowatchdog\Transport\CircuitBreaker;
 use SimpleSAML\Module\ucowatchdog\Transport\DeferredTransport;
+use SimpleSAML\Module\ucowatchdog\Transport\FailureOutcome;
 use SimpleSAML\Session;
 use Throwable;
 
@@ -75,11 +76,7 @@ final class WatchdogReporter
             return;
         }
 
-        $breaker = new CircuitBreaker(
-            $config->breakerTtl > 0 ? $config->breakerDir : null,
-            $config->breakerTtl,
-            $config->dsn,
-        );
+        $breaker = new CircuitBreaker($config->breakerDir, $config->breakerTtl, $config->dsn);
         $this->breaker = $breaker;
 
         // Never let error-tracker initialization break authentication
@@ -107,6 +104,11 @@ final class WatchdogReporter
     public function isBreakerOpen(): bool
     {
         return $this->breaker?->isOpen() ?? false;
+    }
+
+    public function cannotShareBreaker(): bool
+    {
+        return $this->isEnabled() && $this->breaker?->cannotShare() === true;
     }
 
     public function resetBreaker(): void
@@ -234,12 +236,27 @@ final class WatchdogReporter
             'http_client' => new BreakerHttpClient(
                 $httpClient ?? new HttpClient(Client::SDK_IDENTIFIER, Client::SDK_VERSION),
                 $breaker,
-                static function () use ($config): void {
+                static function (FailureOutcome $outcome) use ($config): void {
+                    if ($outcome === FailureOutcome::AlreadyOpen) {
+                        return;
+                    }
+
                     try {
-                        Logger::warning(sprintf(
-                            'ucowatchdog: collector unreachable, sending paused for %d s',
-                            $config->breakerTtl,
-                        ));
+                        Logger::warning(match (true) {
+                            $outcome === FailureOutcome::Opened => sprintf(
+                                'ucowatchdog: collector unreachable, sending paused for %d s',
+                                $config->breakerTtl,
+                            ),
+                            $config->breakerDir === null =>
+                                'ucowatchdog: collector unreachable and the circuit breaker has no directory '
+                                . '(neither breaker_dir nor cachedir is set); '
+                                . 'sending is paused for this request only',
+                            default => sprintf(
+                                'ucowatchdog: collector unreachable and the circuit breaker marker '
+                                . 'cannot be written in %s; sending is paused for this request only',
+                                $config->breakerDir,
+                            ),
+                        });
                     } catch (Throwable) {
                         // Never let the notice break the request
                     }

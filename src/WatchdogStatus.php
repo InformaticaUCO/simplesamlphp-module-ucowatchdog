@@ -23,6 +23,7 @@ final class WatchdogStatus
     /**
      * @param self::REPORTING_* $reporting
      * @param ?string $reportingError only when reporting failed; never contains the DSN
+     * @param bool $breakerNotShared a failed send would not pause other requests, against the configuration
      * @param self::LOGGING_* $logging
      * @param ?string $loggingHandler class SimpleSAMLphp logs to, whatever the logging state; null if it has none
      * @param ?string $innerLoggingHandler only when in use
@@ -35,6 +36,8 @@ final class WatchdogStatus
         public readonly ?string $reportingError,
         public readonly bool $breakerOpen,
         public readonly int $breakerTtl,
+        public readonly bool $breakerNotShared,
+        public readonly ?string $breakerDir,
         public readonly string $logging,
         public readonly ?string $loggingHandler,
         public readonly ?string $innerLoggingHandler,
@@ -67,6 +70,8 @@ final class WatchdogStatus
             reportingError: $reporter->getInitError(),
             breakerOpen: $breakerOpen,
             breakerTtl: $config->breakerTtl,
+            breakerNotShared: $reporter->cannotShareBreaker(),
+            breakerDir: $config->breakerDir,
             logging: match (true) {
                 $logging['inner_logging_handler_error'] !== null => self::LOGGING_REJECTED,
                 $logging['inner_logging_handler'] !== null => self::LOGGING_IN_USE,

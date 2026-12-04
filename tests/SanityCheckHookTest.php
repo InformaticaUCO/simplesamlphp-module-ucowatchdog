@@ -19,6 +19,8 @@ require_once __DIR__ . '/../hooks/hook_sanitycheck.php';
 
 final class SanityCheckHookTest extends TestCase
 {
+    private const DSN = 'https://public@glitchtip.example.org/1';
+
     protected function setUp(): void
     {
         Watchdog::install(new WatchdogReporter(new WatchdogConfig()));
@@ -50,7 +52,7 @@ final class SanityCheckHookTest extends TestCase
     public function testValidDsnIsInfoWithTheEnvironment(): void
     {
         Watchdog::install(new WatchdogReporter(
-            new WatchdogConfig(dsn: 'https://public@glitchtip.example.org/1', environment: 'staging'),
+            new WatchdogConfig(dsn: self::DSN, environment: 'staging', breakerDir: sys_get_temp_dir()),
         ));
 
         $hookinfo = $this->runHook();
@@ -72,6 +74,34 @@ final class SanityCheckHookTest extends TestCase
         $this->assertCount(1, $hookinfo['errors']);
         $this->assertStringContainsString('DSN must contain a scheme', $hookinfo['errors'][0]);
         $this->assertStringNotContainsString('not-a-dsn', $hookinfo['errors'][0]);
+    }
+
+    public function testBreakerDirectoryThatCannotBeWrittenIsError(): void
+    {
+        $dir = __FILE__ . '/cache';
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN, breakerDir: $dir)));
+
+        $this->assertSame([
+            '[ucowatchdog] The pause after a failed send is not shared between requests: '
+                . 'the circuit breaker marker cannot be written in ' . $dir,
+        ], $this->runHook()['errors']);
+    }
+
+    public function testNoBreakerDirectoryIsError(): void
+    {
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN)));
+
+        $this->assertSame([
+            '[ucowatchdog] The pause after a failed send is not shared between requests: '
+                . 'the circuit breaker has no directory (neither breaker_dir nor cachedir is set)',
+        ], $this->runHook()['errors']);
+    }
+
+    public function testNoBreakerDirectoryIsFineWithoutATtl(): void
+    {
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN, breakerTtl: 0)));
+
+        $this->assertSame([], $this->runHook()['errors']);
     }
 
     public function testRejectedInnerHandlerIsErrorWithReason(): void
