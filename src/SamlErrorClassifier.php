@@ -16,6 +16,8 @@ final class SamlErrorClassifier
     /** Sentry's limit for tag values, which the SDK does not enforce. */
     private const MAX_TAG_LENGTH = 200;
 
+    private const MAX_CONTEXT_DEPTH = 5;
+
     public static function shouldIgnore(Throwable $exception, WatchdogConfig $config): bool
     {
         foreach ($config->ignoredExceptions as $ignoredClass) {
@@ -30,6 +32,24 @@ final class SamlErrorClassifier
         }
 
         return false;
+    }
+
+    /**
+     * The exception followed by what caused each one. A cycle ends the chain.
+     *
+     * @return list<Throwable>
+     */
+    public static function chain(Throwable $exception): array
+    {
+        $chain = [];
+        for ($current = $exception; $current !== null && !isset($chain[spl_object_id($current)]);) {
+            $chain[spl_object_id($current)] = $current;
+            // SimpleSAMLphp errors keep their cause apart from the previous exception
+            $cause = $current instanceof SspException ? $current->getCause() : null;
+            $current = $cause ?? $current->getPrevious();
+        }
+
+        return array_values($chain);
     }
 
     /**
@@ -49,9 +69,7 @@ final class SamlErrorClassifier
             $tags['track_id'] = $trackId;
         }
 
-        $current = $exception;
-        $depth = 0;
-        while ($current !== null && $depth < 5) {
+        foreach (array_slice(self::chain($exception), 0, self::MAX_CONTEXT_DEPTH) as $current) {
             $errorCode = self::extractErrorCode($current);
             if ($errorCode !== null && !isset($tags['saml.error_code'])) {
                 $tags['saml.error_code'] = $errorCode;
@@ -99,11 +117,6 @@ final class SamlErrorClassifier
                     $extra['saml_status_message'] = $statusMessage;
                 }
             }
-
-            // SimpleSAMLphp errors keep their cause apart from the previous exception
-            $cause = $current instanceof SspException ? $current->getCause() : null;
-            $current = $cause ?? $current->getPrevious();
-            $depth++;
         }
 
         if (!isset($tags['saml.sp_entity_id'])) {
