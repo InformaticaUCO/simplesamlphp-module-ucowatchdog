@@ -77,7 +77,15 @@ final class DiagnosticsController
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
 
         if ($type === 'reset') {
-            $this->reporter->resetBreaker();
+            if (!$this->reporter->resetBreaker()) {
+                return $this->renderDiagnosticsTemplate([
+                    'type' => 'error',
+                    'message' => Translate::noop(
+                        'The circuit breaker could not be reset: the marker file in %dir% cannot be deleted.',
+                    ),
+                    'params' => ['%dir%' => (string) $this->reporter->getConfig()->breakerDir],
+                ]);
+            }
 
             return $this->renderDiagnosticsTemplate([
                 'type' => 'success',
@@ -113,7 +121,7 @@ final class DiagnosticsController
     }
 
     /**
-     * @param array{type: 'success'|'error', message: string}|null $flash
+     * @param array{type: 'success'|'error', message: string, params?: array<string, string>}|null $flash
      */
     private function renderDiagnosticsTemplate(?array $flash = null): Template
     {

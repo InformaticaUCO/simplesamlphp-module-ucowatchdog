@@ -28,10 +28,13 @@ function ucowatchdog_hook_sanitycheck(array &$hookinfo): void
     };
 
     if ($status->breakerNotShared) {
-        $hookinfo['errors'][] = '[ucowatchdog] The pause after a failed send is not shared between requests: '
+        $hookinfo['errors'][] = '[ucowatchdog] The pause after a failed send does not work properly: '
             . ($status->breakerDir === null
                 ? 'the circuit breaker has no directory (neither breaker_dir nor cachedir is set)'
-                : 'the circuit breaker marker cannot be written in ' . $status->breakerDir);
+                : sprintf(
+                    'the circuit breaker directory %s, or the marker file in it, is not writable',
+                    $status->breakerDir,
+                ));
     }
 
     match ($status->logging) {

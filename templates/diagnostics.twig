@@ -9,7 +9,7 @@
     <h2>{{ pagetitle }}</h2>
 
     {% if flash is not null %}
-        <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
+        <div class="message-box {{ flash.type }}">{{ flash.message|trans(flash.params ?? {}) }}</div>
     {% endif %}
 
     <h3>{{ 'Current configuration status'|trans }}</h3>
@@ -42,9 +42,9 @@
                     {% endif %}
                     {% if status.breakerNotShared %}
                         <div>
-                            <strong class="ucowatchdog-ko">{{ 'Pause not shared between requests'|trans }}</strong>
+                            <strong class="ucowatchdog-ko">{{ 'Pause not working properly'|trans }}</strong>
                             {%- if status.breakerDir is null %} {{ '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)'|trans|raw }}
-                            {%- else %} {{ '(the marker file cannot be written in %dir%; after a failed send, other requests keep trying)'|trans({'%dir%': status.breakerDir}) }}
+                            {%- else %} {{ '(the directory %dir%, or the marker file in it, is not writable; after a failed send, other requests may keep trying, or the pause may not end when the collector recovers)'|trans({'%dir%': status.breakerDir}) }}
                             {%- endif %}
 
                         </div>

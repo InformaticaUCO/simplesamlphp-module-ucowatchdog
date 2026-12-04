@@ -6,6 +6,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
@@ -82,9 +83,39 @@ final class SanityCheckHookTest extends TestCase
         Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN, breakerDir: $dir)));
 
         $this->assertSame([
-            '[ucowatchdog] The pause after a failed send is not shared between requests: '
-                . 'the circuit breaker marker cannot be written in ' . $dir,
+            '[ucowatchdog] The pause after a failed send does not work properly: '
+                . 'the circuit breaker directory ' . $dir . ', or the marker file in it, is not writable',
         ], $this->runHook()['errors']);
+    }
+
+    public function testBreakerMarkerThatCannotBeDeletedIsError(): void
+    {
+        $dir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+
+        try {
+            $reporter = new WatchdogReporter(
+                new WatchdogConfig(dsn: self::DSN, breakerDir: $dir),
+                httpClient: (new FakeHttpClient())->unreachable(),
+            );
+            Watchdog::install($reporter);
+            $reporter->handleException(new RuntimeException('collector down'));
+            $this->assertSame([], $this->runHook()['errors']);
+
+            chmod($dir, 0555);
+            if (is_writable($dir)) {
+                $this->markTestSkipped('Directory permissions do not apply to root');
+            }
+
+            $this->assertSame([
+                '[ucowatchdog] The pause after a failed send does not work properly: '
+                    . 'the circuit breaker directory ' . $dir . ', or the marker file in it, is not writable',
+            ], $this->runHook()['errors']);
+        } finally {
+            chmod($dir, 0755);
+            array_map('unlink', glob($dir . '/*') ?: []);
+            rmdir($dir);
+        }
     }
 
     public function testNoBreakerDirectoryIsError(): void
@@ -92,7 +123,7 @@ final class SanityCheckHookTest extends TestCase
         Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN)));
 
         $this->assertSame([
-            '[ucowatchdog] The pause after a failed send is not shared between requests: '
+            '[ucowatchdog] The pause after a failed send does not work properly: '
                 . 'the circuit breaker has no directory (neither breaker_dir nor cachedir is set)',
         ], $this->runHook()['errors']);
     }

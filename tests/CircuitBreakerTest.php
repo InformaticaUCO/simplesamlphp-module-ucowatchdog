@@ -66,6 +66,7 @@ final class CircuitBreakerTest extends TestCase
         // Shutdown functions of the reporters built here must find no client
         SentrySdk::init();
         Logger::setLoggingHandler(null);
+        chmod($this->dir, 0755);
         array_map('unlink', glob($this->dir . '/*') ?: []);
         rmdir($this->dir);
     }
@@ -326,6 +327,80 @@ final class CircuitBreakerTest extends TestCase
         $this->assertSame(FailureOutcome::NotShared, $breaker->recordFailure());
     }
 
+    public function testMarkerThatCannotBeDeletedIsReportedAndKeepsItOpen(): void
+    {
+        $breaker = new CircuitBreaker($this->dir, 60, self::DSN);
+        $breaker->recordFailure();
+        $this->makeDirReadOnly();
+
+        $this->assertTrue($breaker->cannotShare());
+        $this->assertFalse((new CircuitBreaker($this->dir, 0, self::DSN))->cannotShare());
+        $this->assertFalse($breaker->reset());
+        $this->assertTrue($breaker->isOpen());
+
+        chmod($this->dir, 0755);
+        $this->assertFalse($breaker->cannotShare());
+        $this->assertTrue($breaker->reset());
+        $this->assertFalse($breaker->isOpen());
+    }
+
+    public function testMarkerDeletedMeanwhileByAnotherRequestCountsAsClosed(): void
+    {
+        $breaker = new CircuitBreaker($this->dir, 60, self::DSN);
+        $breaker->recordFailure();
+        $marker = $this->marker();
+        $this->makeDirReadOnly();
+
+        $unlinkFailed = false;
+        // Runs when unlink() fails, despite the @
+        set_error_handler(function () use ($marker, &$unlinkFailed): bool {
+            $unlinkFailed = true;
+            // Not chmod() and unlink(), which clear PHP's stat cache
+            exec('chmod 755 ' . escapeshellarg($this->dir) . ' && rm -f ' . escapeshellarg($marker));
+
+            return true;
+        }, E_WARNING);
+        try {
+            $closed = $breaker->reset();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertTrue($unlinkFailed);
+        $this->assertTrue($closed);
+    }
+
+    public function testResetWithoutAMarkerIsClosed(): void
+    {
+        $this->assertTrue((new CircuitBreaker($this->dir, 60, self::DSN))->reset());
+        $this->assertTrue((new CircuitBreaker($this->dir, 0, self::DSN))->reset());
+        $this->assertTrue((new CircuitBreaker(null, 60, self::DSN))->reset());
+        $this->assertTrue((new WatchdogReporter(new WatchdogConfig()))->resetBreaker());
+    }
+
+    public function testFailedResetDoesNotAffectTheSend(): void
+    {
+        $breaker = new CircuitBreaker($this->dir, 60, self::DSN);
+        $breaker->recordFailure();
+        touch($this->marker(), time() - 61);
+        $this->makeDirReadOnly();
+        $client = new FakeHttpClient();
+
+        $response = (new BreakerHttpClient($client, $breaker))
+            ->sendRequest(new Request(), new Options(['dsn' => self::DSN]));
+        $this->assertSame(200, $response->getStatusCode());
+
+        touch($this->marker(), time() - 61);
+        self::$logged = [];
+        $this->newRequest($client);
+        $this->logError();
+
+        $this->assertSame(2, $client->attempts);
+        $this->assertSame([], self::$logged);
+        $this->assertTrue($this->reporter->isBreakerOpen());
+        $this->assertFalse($this->reporter->resetBreaker());
+    }
+
     public function testMarkerIsIgnoredWithoutATtl(): void
     {
         $client = (new FakeHttpClient())->unreachable();
@@ -383,6 +458,14 @@ final class CircuitBreakerTest extends TestCase
             '',
             preg_grep('/ucowatchdog: collector unreachable/', self::$logged) ?: [],
         ));
+    }
+
+    private function makeDirReadOnly(): void
+    {
+        chmod($this->dir, 0555);
+        if (is_writable($this->dir)) {
+            $this->markTestSkipped('Directory permissions do not apply to root');
+        }
     }
 
     private function marker(): string
