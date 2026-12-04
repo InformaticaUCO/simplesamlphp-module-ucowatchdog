@@ -24,6 +24,20 @@
                 </td>
             </tr>
             <tr>
+                <th style="text-align: left;">Circuit breaker</th>
+                <td>
+                    {% if status.breaker_open %}
+                        <strong style="color: #b71c1c;">Open</strong> (collector unreachable; sending paused for up to <code>{{ status.breaker_ttl }}</code> s)
+                        <form method="post" action="{{ triggerUrl }}" style="display: inline;">
+                            <input type="hidden" name="type" value="reset">
+                            <button type="submit" class="pure-button">Reset</button>
+                        </form>
+                    {% else %}
+                        <strong style="color: #1b5e20;">Closed</strong>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
                 <th style="text-align: left;">Environment</th>
                 <td><code>{{ status.environment }}</code></td>
             </tr>

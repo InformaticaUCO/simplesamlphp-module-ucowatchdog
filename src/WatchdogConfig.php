@@ -68,11 +68,13 @@ final class WatchdogConfig
         public readonly ?string $release = null,
         public readonly float $tracesSampleRate = 0.0,
         public readonly bool $sendDefaultPii = false,
-        public readonly float $httpTimeout = 3.0,
-        public readonly float $httpConnectTimeout = 2.0,
+        public readonly float $httpTimeout = 2.0,
+        public readonly float $httpConnectTimeout = 1.0,
         public readonly string $innerLoggingHandler = 'file',
         public readonly int $logCaptureLevel = 3, // SimpleSAML\Logger::ERR
         public readonly int $maxLogEventsPerRequest = 5,
+        public readonly int $breakerTtl = 60,
+        public readonly ?string $breakerDir = null,
         public readonly array $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES,
         public readonly array $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS,
     ) {
@@ -96,10 +98,10 @@ final class WatchdogConfig
         $sendDefaultPii = isset($raw['send_default_pii']) ? (bool) $raw['send_default_pii'] : false;
         $httpTimeout = isset($raw['http_timeout']) && is_numeric($raw['http_timeout'])
             ? (float) $raw['http_timeout']
-            : 3.0;
+            : 2.0;
         $httpConnectTimeout = isset($raw['http_connect_timeout']) && is_numeric($raw['http_connect_timeout'])
             ? (float) $raw['http_connect_timeout']
-            : 2.0;
+            : 1.0;
         $innerLoggingHandler = isset($raw['inner_logging_handler']) && is_string($raw['inner_logging_handler']) && trim($raw['inner_logging_handler']) !== ''
             ? trim($raw['inner_logging_handler'])
             : 'file';
@@ -109,6 +111,12 @@ final class WatchdogConfig
         $maxLogEventsPerRequest = isset($raw['max_log_events_per_request']) && is_int($raw['max_log_events_per_request'])
             ? max(0, $raw['max_log_events_per_request'])
             : 5;
+        $breakerTtl = isset($raw['breaker_ttl']) && is_int($raw['breaker_ttl'])
+            ? max(0, $raw['breaker_ttl'])
+            : 60;
+        $breakerDir = isset($raw['breaker_dir']) && is_string($raw['breaker_dir']) && trim($raw['breaker_dir']) !== ''
+            ? trim($raw['breaker_dir'])
+            : null;
 
         $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES;
         if (array_key_exists('ignored_error_codes', $raw) && is_array($raw['ignored_error_codes'])) {
@@ -137,6 +145,8 @@ final class WatchdogConfig
             innerLoggingHandler: $innerLoggingHandler,
             logCaptureLevel: $logCaptureLevel,
             maxLogEventsPerRequest: $maxLogEventsPerRequest,
+            breakerTtl: $breakerTtl,
+            breakerDir: $breakerDir,
             ignoredErrorCodes: $ignoredErrorCodes,
             ignoredExceptions: $ignoredExceptions,
         );

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucowatchdog;
 
 use Sentry\Breadcrumb;
+use Sentry\Client;
 use Sentry\Event;
+use Sentry\HttpClient\HttpClient;
+use Sentry\HttpClient\HttpClientInterface;
 use Sentry\Integration\ErrorListenerIntegration;
 use Sentry\Integration\ExceptionListenerIntegration;
 use Sentry\Severity;
@@ -14,6 +17,8 @@ use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\Logger\LogLineParser;
+use SimpleSAML\Module\ucowatchdog\Transport\BreakerHttpClient;
+use SimpleSAML\Module\ucowatchdog\Transport\CircuitBreaker;
 use SimpleSAML\Session;
 use Throwable;
 
@@ -55,18 +60,17 @@ final class WatchdogReporter
 
     private static int $logEventsSent = 0;
 
-    /**
-     * Once a send fails, stop sending for the rest of the request so an
-     * unreachable collector costs a single timeout.
-     */
-    private static bool $transportFailed = false;
-
     private static bool $shutdownFlushRegistered = false;
+
+    private static ?CircuitBreaker $breaker = null;
 
     private const MAX_BACKTRACE_LINES = 100;
 
-    public static function init(?WatchdogConfig $overrideConfig = null, ?TransportInterface $transport = null): void
-    {
+    public static function init(
+        ?WatchdogConfig $overrideConfig = null,
+        ?TransportInterface $transport = null,
+        ?HttpClientInterface $httpClient = null,
+    ): void {
         if (self::$initialized) {
             return;
         }
@@ -79,6 +83,12 @@ final class WatchdogReporter
             return;
         }
 
+        self::$breaker = new CircuitBreaker(
+            $config->breakerTtl > 0 ? ($config->breakerDir ?? self::sspCacheDir()) : null,
+            $config->breakerTtl,
+            $config->dsn,
+        );
+
         self::$inReporterCall = true;
         try {
             $options = [
@@ -88,6 +98,20 @@ final class WatchdogReporter
                 'send_default_pii' => $config->sendDefaultPii,
                 'http_timeout' => $config->httpTimeout,
                 'http_connect_timeout' => $config->httpConnectTimeout,
+                'http_client' => new BreakerHttpClient(
+                    $httpClient ?? new HttpClient(Client::SDK_IDENTIFIER, Client::SDK_VERSION),
+                    self::$breaker,
+                    static function () use ($config): void {
+                        try {
+                            Logger::warning(sprintf(
+                                'ucowatchdog: collector unreachable, sending paused for %d s',
+                                $config->breakerTtl,
+                            ));
+                        } catch (Throwable) {
+                            // Never let the notice break the request
+                        }
+                    },
+                ),
                 'integrations' => static function (array $integrations): array {
                     // SimpleSAMLphp has its own ExceptionHandler (hook_exception_handler)
                     // and ErrorHandler (which logs via Logger::error). Disabling the SDK's
@@ -135,6 +159,19 @@ final class WatchdogReporter
         return self::getConfig()->isEnabled() && function_exists('Sentry\\captureException');
     }
 
+    public static function isBreakerOpen(): bool
+    {
+        self::getConfig();
+
+        return self::$breaker?->isOpen() ?? false;
+    }
+
+    public static function resetBreaker(): void
+    {
+        self::getConfig();
+        self::$breaker?->reset();
+    }
+
     public static function isExceptionHandled(): bool
     {
         return self::$exceptionHandled;
@@ -158,7 +195,7 @@ final class WatchdogReporter
         self::flushPendingLog();
 
         $config = self::getConfig();
-        if (self::$transportFailed || SamlErrorClassifier::shouldIgnore($exception, $config)) {
+        if (SamlErrorClassifier::shouldIgnore($exception, $config)) {
             return;
         }
 
@@ -176,7 +213,7 @@ final class WatchdogReporter
                     $scope->setContext('saml', $context['extra']);
                 }
 
-                self::recordSendResult(captureException($exception) !== null);
+                captureException($exception);
             });
         } catch (Throwable) {
             // Never disrupt SimpleSAMLphp's error page rendering
@@ -222,7 +259,7 @@ final class WatchdogReporter
         }
         self::$pendingLog = null;
 
-        if (!self::$transportFailed && self::$logEventsSent < self::getConfig()->maxLogEventsPerRequest) {
+        if (self::$logEventsSent < self::getConfig()->maxLogEventsPerRequest) {
             self::$inReporterCall = true;
             try {
                 self::$logEventsSent++;
@@ -234,9 +271,7 @@ final class WatchdogReporter
                     if ($pending['backtrace'] !== []) {
                         $scope->setContext('log', ['backtrace' => $pending['backtrace']]);
                     }
-                    self::recordSendResult(
-                        captureMessage($pending['message'], self::mapSeverity($pending['level'])) !== null,
-                    );
+                    captureMessage($pending['message'], self::mapSeverity($pending['level']));
                 });
             } catch (Throwable) {
                 // Never disrupt logging
@@ -259,14 +294,7 @@ final class WatchdogReporter
         self::$inReporterCall = false;
         self::$pendingLog = null;
         self::$logEventsSent = 0;
-        self::$transportFailed = false;
-    }
-
-    private static function recordSendResult(bool $sent): void
-    {
-        if (!$sent) {
-            self::$transportFailed = true;
-        }
+        self::$breaker = null;
     }
 
     private static function addLogBreadcrumb(int $level, string $message): void
@@ -329,6 +357,15 @@ final class WatchdogReporter
         }
 
         return WatchdogConfig::fromArray($raw);
+    }
+
+    private static function sspCacheDir(): ?string
+    {
+        try {
+            return Configuration::getInstance()->getOptionalString('cachedir', null);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private static function safeGetTrackId(): ?string

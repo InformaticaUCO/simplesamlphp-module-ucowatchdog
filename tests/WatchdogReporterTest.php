@@ -94,18 +94,6 @@ final class WatchdogReporterTest extends TestCase
         $this->assertCount(2, $transport->events);
     }
 
-    public function testStopsSendingAfterTransportFailure(): void
-    {
-        $transport = $this->initReporter();
-        $transport->fail = true;
-
-        WatchdogReporter::handleLog(Logger::ERR, 'One');
-        WatchdogReporter::handleLog(Logger::ERR, 'Two');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
-
-        $this->assertSame(1, $transport->attempts);
-    }
-
     public function testExceptionFlushesPendingLogAndSuppressesLaterLogs(): void
     {
         $transport = $this->initReporter();
@@ -184,15 +172,9 @@ final class WatchdogReporterTest extends TestCase
         $transport = new class () implements TransportInterface {
             /** @var Event[] */
             public array $events = [];
-            public int $attempts = 0;
-            public bool $fail = false;
 
             public function send(Event $event): Result
             {
-                $this->attempts++;
-                if ($this->fail) {
-                    return new Result(ResultStatus::failed());
-                }
                 $this->events[] = $event;
 
                 return new Result(ResultStatus::success(), $event);
