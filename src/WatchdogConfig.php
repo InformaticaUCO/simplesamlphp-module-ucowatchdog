@@ -25,35 +25,6 @@ final class WatchdogConfig
         'SimpleSAML\\Error\\InvalidCredential',
     ];
 
-    /** @var string[] */
-    public const SENSITIVE_KEYS = [
-        'password',
-        'passwd',
-        'pass',
-        'secret',
-        'token',
-        'authorization',
-        'cookie',
-        'set-cookie',
-        'samlresponse',
-        'php_auth_pw',
-        'simplesamlsessionid',
-        'simplesamlauthtoken',
-        'state',
-        'authstate',
-    ];
-
-    /**
-     * Request body fields whose value is sent; any other value may be a credential.
-     *
-     * @var string[]
-     */
-    public const BODY_ALLOWED_KEYS = [
-        'samlrequest',
-        'relaystate',
-        'username',
-    ];
-
     /**
      * @param string[] $ignoredErrorCodes
      * @param string[] $ignoredExceptions

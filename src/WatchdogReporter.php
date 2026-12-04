@@ -123,7 +123,7 @@ final class WatchdogReporter
                     ));
                 },
                 'before_send' => static function (Event $event): Event {
-                    return self::scrubEvent($event);
+                    return Scrubber::scrubEvent($event);
                 },
             ];
 
@@ -386,24 +386,5 @@ final class WatchdogReporter
         }
 
         return null;
-    }
-
-    private static function scrubEvent(Event $event): Event
-    {
-        $request = $event->getRequest();
-        if ($request !== []) {
-            if (isset($request['headers']) && is_array($request['headers'])) {
-                $request['headers'] = SamlErrorClassifier::scrubArray($request['headers']);
-            }
-            if (isset($request['data'])) {
-                $request['data'] = SamlErrorClassifier::scrubBody($request['data']);
-            }
-            if (isset($request['cookies'])) {
-                $request['cookies'] = [];
-            }
-            $event->setRequest($request);
-        }
-
-        return $event;
     }
 }

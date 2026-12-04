@@ -9,12 +9,10 @@ use Throwable;
 
 /**
  * Classifies SimpleSAMLphp / SAML exceptions, decides whether they are
- * expected client noise, extracts SAML tags/context, and scrubs sensitive data.
+ * expected client noise and extracts SAML tags/context.
  */
 final class SamlErrorClassifier
 {
-    public const REDACTED = '[Filtered]';
-
     /** Sentry's limit for tag values, which the SDK does not enforce. */
     private const MAX_TAG_LENGTH = 200;
 
@@ -62,7 +60,7 @@ final class SamlErrorClassifier
             if (method_exists($current, 'getParameters')) {
                 $params = $current->getParameters();
                 if (is_array($params) && $params !== []) {
-                    $sanitized = self::scrubArray($params);
+                    $sanitized = Scrubber::scrubArray($params);
                     if (!isset($extra['saml_parameters'])) {
                         $extra['saml_parameters'] = $sanitized;
                     }
@@ -137,64 +135,6 @@ final class SamlErrorClassifier
         }
 
         return null;
-    }
-
-    /**
-     * Scrub sensitive values recursively from an associative array.
-     *
-     * @param array<mixed> $data
-     * @return array<mixed>
-     */
-    public static function scrubArray(array $data): array
-    {
-        $result = [];
-        foreach ($data as $key => $value) {
-            if (is_string($key) && self::isSensitiveKey($key)) {
-                $result[$key] = self::REDACTED;
-                continue;
-            }
-
-            if (is_array($value)) {
-                $result[$key] = self::scrubArray($value);
-            } else {
-                $result[$key] = $value;
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * Keep the field names of a request body and only the values of allow-listed fields.
-     *
-     * @return array<mixed>|string
-     */
-    public static function scrubBody(mixed $body): array|string
-    {
-        if (!is_array($body)) {
-            return self::REDACTED;
-        }
-
-        $result = [];
-        foreach ($body as $key => $value) {
-            $allowed = is_string($key) && is_string($value)
-                && in_array(strtolower($key), WatchdogConfig::BODY_ALLOWED_KEYS, true);
-            $result[$key] = $allowed ? $value : self::REDACTED;
-        }
-
-        return $result;
-    }
-
-    public static function isSensitiveKey(string $key): bool
-    {
-        $normalized = strtolower(trim($key, " \t\n\r\0\x0B%"));
-        foreach (WatchdogConfig::SENSITIVE_KEYS as $sensitive) {
-            if ($normalized === $sensitive || str_contains($normalized, $sensitive)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
