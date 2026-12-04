@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucowatchdog;
 
+use Closure;
 use Sentry\Breadcrumb;
 use Sentry\Client;
+use Sentry\ClientBuilder;
 use Sentry\Dsn;
 use Sentry\Event;
 use Sentry\HttpClient\HttpClient;
 use Sentry\HttpClient\HttpClientInterface;
 use Sentry\Integration\ErrorListenerIntegration;
 use Sentry\Integration\ExceptionListenerIntegration;
+use Sentry\SentrySdk;
 use Sentry\Severity;
 use Sentry\State\Scope;
 use Sentry\Transport\TransportInterface;
@@ -20,13 +23,13 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\Logger\LogLineParser;
 use SimpleSAML\Module\ucowatchdog\Transport\BreakerHttpClient;
 use SimpleSAML\Module\ucowatchdog\Transport\CircuitBreaker;
+use SimpleSAML\Module\ucowatchdog\Transport\DeferredTransport;
 use SimpleSAML\Session;
 use Throwable;
 
 use function Sentry\addBreadcrumb;
 use function Sentry\captureException;
 use function Sentry\captureMessage;
-use function Sentry\init;
 use function Sentry\withScope;
 
 /**
@@ -65,6 +68,8 @@ final class WatchdogReporter
 
     private static ?CircuitBreaker $breaker = null;
 
+    private static ?DeferredTransport $transport = null;
+
     private static ?string $initError = null;
 
     private const MAX_BACKTRACE_LINES = 100;
@@ -73,6 +78,7 @@ final class WatchdogReporter
         ?WatchdogConfig $overrideConfig = null,
         ?TransportInterface $transport = null,
         ?HttpClientInterface $httpClient = null,
+        ?Closure $finishResponse = null,
     ): void {
         if (self::$initialized) {
             return;
@@ -138,11 +144,28 @@ final class WatchdogReporter
             if ($config->release !== null) {
                 $options['release'] = $config->release;
             }
-            if ($transport !== null) {
-                $options['transport'] = $transport;
+
+            $finishResponse ??= self::finishResponseFunction();
+            if ($finishResponse !== null) {
+                register_shutdown_function(static function (): void {
+                    // Registered from within shutdown to run after the functions that can still capture
+                    register_shutdown_function(self::drain(...));
+                });
             }
 
-            init($options);
+            // What Sentry\init() does, with the SDK's own transport behind the queue
+            $builder = ClientBuilder::create($options);
+            self::$transport = new DeferredTransport(
+                $transport ?? $builder->getTransport(),
+                $finishResponse === null ? null : static function () use ($finishResponse): void {
+                    $finishResponse();
+                    if (session_status() === PHP_SESSION_ACTIVE) {
+                        // The native session lock would hold the user's next request until the sends end
+                        session_write_close();
+                    }
+                },
+            );
+            SentrySdk::init()->bindClient($builder->setTransport(self::$transport)->getClient());
         } catch (Throwable $e) {
             // Never let error-tracker initialization break authentication
             self::$initError = str_replace($config->dsn, '<dsn>', $e->getMessage());
@@ -297,6 +320,24 @@ final class WatchdogReporter
     }
 
     /**
+     * Sends what was captured during the request, once the response is finished.
+     *
+     * @internal runs at shutdown; public for the tests
+     */
+    public static function drain(): void
+    {
+        self::flushPendingLog();
+
+        // Not skipped when a fatal error left the flag set. The breaker's warning must not become an event
+        self::$inReporterCall = true;
+        try {
+            self::$transport?->drain();
+        } finally {
+            self::$inReporterCall = false;
+        }
+    }
+
+    /**
      * Reset static state (intended for unit tests).
      */
     public static function resetForTests(): void
@@ -308,6 +349,7 @@ final class WatchdogReporter
         self::$pendingLog = null;
         self::$logEventsSent = 0;
         self::$breaker = null;
+        self::$transport = null;
         self::$initError = null;
     }
 
@@ -340,6 +382,17 @@ final class WatchdogReporter
             self::$shutdownFlushRegistered = false;
             self::flushPendingLog();
         });
+    }
+
+    private static function finishResponseFunction(): ?Closure
+    {
+        foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $function) {
+            if (function_exists($function)) {
+                return $function(...);
+            }
+        }
+
+        return null;
     }
 
     private static function loadConfig(): WatchdogConfig
