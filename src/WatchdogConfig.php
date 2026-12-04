@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucowatchdog;
 
+use SimpleSAML\Configuration;
+use Throwable;
+
 /**
  * Configuration value object for the ucowatchdog module.
  */
@@ -44,6 +47,26 @@ final class WatchdogConfig
         public readonly array $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES,
         public readonly array $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS,
     ) {
+    }
+
+    /**
+     * Reads module_ucowatchdog.php, or the SENTRY_* environment variables when it is missing or empty.
+     */
+    public static function load(): self
+    {
+        $raw = self::fileOptions() ?? self::environmentOptions();
+        $config = self::fromArray($raw);
+        if ($config->breakerTtl <= 0 || $config->breakerDir !== null) {
+            return $config;
+        }
+
+        try {
+            $cacheDir = Configuration::getInstance()->getOptionalString('cachedir', null);
+        } catch (Throwable) {
+            return $config;
+        }
+
+        return self::fromArray(['breaker_dir' => $cacheDir] + $raw);
     }
 
     /**
@@ -119,5 +142,40 @@ final class WatchdogConfig
     public function isEnabled(): bool
     {
         return $this->dsn !== '';
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function fileOptions(): ?array
+    {
+        try {
+            $raw = Configuration::getOptionalConfig('module_ucowatchdog.php')->toArray();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $raw === [] ? null : $raw;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function environmentOptions(): array
+    {
+        $raw = [
+            'dsn' => getenv('SENTRY_DSN') ?: '',
+            'environment' => getenv('SENTRY_ENVIRONMENT') ?: 'production',
+            'release' => getenv('SENTRY_RELEASE') ?: null,
+        ];
+
+        $ignoredCodes = getenv('SENTRY_IGNORED_ERROR_CODES');
+        if ($ignoredCodes !== false && trim($ignoredCodes) !== '') {
+            $raw['ignored_error_codes'] = array_values(array_filter(
+                array_map('trim', explode(',', $ignoredCodes)),
+            ));
+        }
+
+        return $raw;
     }
 }

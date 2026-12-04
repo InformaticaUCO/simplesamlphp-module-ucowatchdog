@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 
 /**
  * Hook invoked by SimpleSAML\Error\ExceptionHandler::customExceptionHandler()
@@ -10,5 +10,5 @@ use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
  */
 function ucowatchdog_hook_exception_handler(Throwable &$exception): void
 {
-    WatchdogReporter::handleException($exception);
+    Watchdog::reporter()->handleException($exception);
 }

@@ -16,7 +16,6 @@ use Sentry\Integration\ExceptionListenerIntegration;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use Sentry\Transport\TransportInterface;
-use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\Logger\LogCapture;
 use SimpleSAML\Module\ucowatchdog\Logger\SentryLogSink;
@@ -30,45 +29,37 @@ use function Sentry\captureException;
 use function Sentry\withScope;
 
 /**
- * Central coordinator for GlitchTip/Sentry initialization, exception capture
- * and forwarding of log lines to LogCapture.
+ * GlitchTip/Sentry client of one request: exception capture and forwarding of
+ * log lines to LogCapture. Watchdog::reporter() holds the one in use.
  */
 final class WatchdogReporter
 {
-    private static bool $initialized = false;
-
-    private static ?WatchdogConfig $config = null;
-
-    private static ?LogCapture $logCapture = null;
+    private readonly LogCapture $logCapture;
 
     /**
      * Guards against infinite recursion if transport itself triggers a PHP
      * warning or SimpleSAMLphp log call.
      */
-    private static bool $inReporterCall = false;
+    private bool $inReporterCall = false;
 
-    private static bool $shutdownFlushRegistered = false;
+    private bool $shutdownFlushRegistered = false;
 
-    private static ?CircuitBreaker $breaker = null;
+    private ?CircuitBreaker $breaker = null;
 
-    private static ?DeferredTransport $transport = null;
+    private ?DeferredTransport $transport = null;
 
-    private static ?string $initError = null;
+    private ?string $initError = null;
 
-    public static function init(
-        ?WatchdogConfig $overrideConfig = null,
+    /**
+     * @param ?Closure $finishResponse ends the response before the events are sent; null to use what the SAPI offers
+     */
+    public function __construct(
+        private readonly WatchdogConfig $config,
         ?TransportInterface $transport = null,
         ?HttpClientInterface $httpClient = null,
         ?Closure $finishResponse = null,
-    ): void {
-        if (self::$initialized) {
-            return;
-        }
-        self::$initialized = true;
-
-        $config = $overrideConfig ?? self::loadConfig();
-        self::$config = $config;
-        self::$logCapture = new LogCapture(
+    ) {
+        $this->logCapture = new LogCapture(
             new SentryLogSink(),
             $config->logCaptureLevel,
             $config->maxLogEventsPerRequest,
@@ -78,153 +69,67 @@ final class WatchdogReporter
             return;
         }
 
-        self::$breaker = new CircuitBreaker(
-            $config->breakerTtl > 0 ? ($config->breakerDir ?? self::sspCacheDir()) : null,
+        $breaker = new CircuitBreaker(
+            $config->breakerTtl > 0 ? $config->breakerDir : null,
             $config->breakerTtl,
             $config->dsn,
         );
+        $this->breaker = $breaker;
 
-        self::$inReporterCall = true;
-        try {
-            // The SDK silently drops an invalid DSN; parsing it here surfaces the reason
-            Dsn::createFromString($config->dsn);
-
-            $options = [
-                'dsn' => $config->dsn,
-                'environment' => $config->environment,
-                'send_default_pii' => $config->sendDefaultPii,
-                'http_timeout' => $config->httpTimeout,
-                'http_connect_timeout' => $config->httpConnectTimeout,
-                'http_client' => new BreakerHttpClient(
-                    $httpClient ?? new HttpClient(Client::SDK_IDENTIFIER, Client::SDK_VERSION),
-                    self::$breaker,
-                    static function () use ($config): void {
-                        try {
-                            Logger::warning(sprintf(
-                                'ucowatchdog: collector unreachable, sending paused for %d s',
-                                $config->breakerTtl,
-                            ));
-                        } catch (Throwable) {
-                            // Never let the notice break the request
-                        }
-                    },
-                ),
-                'integrations' => static function (array $integrations): array {
-                    // SimpleSAMLphp has its own ExceptionHandler (hook_exception_handler)
-                    // and ErrorHandler (which logs via Logger::error). Disabling the SDK's
-                    // built-in exception/error listeners avoids duplicate reports and
-                    // ensures our SAML noise filter is respected, while keeping
-                    // FatalErrorListenerIntegration for fatal PHP shutdown errors.
-                    return array_values(array_filter(
-                        $integrations,
-                        static fn (object $integration): bool =>
-                            !$integration instanceof ExceptionListenerIntegration
-                            && !$integration instanceof ErrorListenerIntegration,
-                    ));
-                },
-                'before_send' => static function (Event $event): Event {
-                    return Scrubber::scrubEvent($event);
-                },
-            ];
-
-            if ($config->release !== null) {
-                $options['release'] = $config->release;
-            }
-
-            $finishResponse ??= self::finishResponseFunction();
-            if ($finishResponse !== null) {
-                register_shutdown_function(static function (): void {
-                    // Registered from within shutdown to run after the functions that can still capture
-                    register_shutdown_function(self::drain(...));
-                });
-            }
-
-            // What Sentry\init() does, with the SDK's own transport behind the queue
-            $builder = ClientBuilder::create($options);
-            self::$transport = new DeferredTransport(
-                $transport ?? $builder->getTransport(),
-                $finishResponse === null ? null : static function () use ($finishResponse): void {
-                    $finishResponse();
-                    if (session_status() === PHP_SESSION_ACTIVE) {
-                        // The native session lock would hold the user's next request until the sends end
-                        session_write_close();
-                    }
-                },
-            );
-            SentrySdk::init()->bindClient($builder->setTransport(self::$transport)->getClient());
-        } catch (Throwable $e) {
-            // Never let error-tracker initialization break authentication
-            self::$initError = str_replace($config->dsn, '<dsn>', $e->getMessage());
-        } finally {
-            self::$inReporterCall = false;
+        // Never let error-tracker initialization break authentication
+        $error = $this->guarded(fn () => $this->bindClient($breaker, $transport, $httpClient, $finishResponse));
+        if ($error !== null) {
+            $this->initError = str_replace($config->dsn, '<dsn>', $error->getMessage());
         }
     }
 
-    public static function getConfig(): WatchdogConfig
+    public function getConfig(): WatchdogConfig
     {
-        if (!self::$initialized) {
-            self::init();
-        }
-
-        return self::$config ?? new WatchdogConfig();
+        return $this->config;
     }
 
-    public static function isEnabled(): bool
+    public function isEnabled(): bool
     {
-        return self::getConfig()->isEnabled() && self::$initError === null;
+        return $this->config->isEnabled() && $this->initError === null;
     }
 
-    public static function getInitError(): ?string
+    public function getInitError(): ?string
     {
-        self::getConfig();
-
-        return self::$initError;
+        return $this->initError;
     }
 
-    public static function isBreakerOpen(): bool
+    public function isBreakerOpen(): bool
     {
-        self::getConfig();
-
-        return self::$breaker?->isOpen() ?? false;
+        return $this->breaker?->isOpen() ?? false;
     }
 
-    public static function resetBreaker(): void
+    public function resetBreaker(): void
     {
-        self::getConfig();
-        self::$breaker?->reset();
-    }
-
-    public static function isExceptionHandled(): bool
-    {
-        return self::$logCapture?->isExceptionHandled() ?? false;
+        $this->breaker?->reset();
     }
 
     /**
      * Called from ucowatchdog_hook_exception_handler().
      */
-    public static function handleException(Throwable $exception): void
+    public function handleException(Throwable $exception): void
     {
-        self::init();
-
         // Mark handled immediately (even if ignored) so Error::show()'s
         // subsequent Logger::error() call will not emit a duplicate or leak noise.
-        self::$logCapture?->markExceptionHandled();
+        $this->logCapture->markExceptionHandled();
 
-        if (!self::isEnabled() || self::$inReporterCall) {
+        if (!$this->isEnabled() || $this->inReporterCall) {
             return;
         }
 
-        self::flushPendingLog();
+        $this->flushLog();
 
-        $config = self::getConfig();
-        if (SamlErrorClassifier::shouldIgnore($exception, $config)) {
+        if (SamlErrorClassifier::shouldIgnore($exception, $this->config)) {
             return;
         }
 
-        self::$inReporterCall = true;
-        try {
-            $trackId = self::safeGetTrackId();
-            $context = SamlErrorClassifier::extractContext($exception, $trackId, $_GET);
+        // Never disrupt SimpleSAMLphp's error page rendering
+        $this->guarded(function () use ($exception): void {
+            $context = SamlErrorClassifier::extractContext($exception, $this->trackId(), $_GET);
 
             withScope(static function (Scope $scope) use ($exception, $context): void {
                 $scope->setTag('source', 'exception_handler');
@@ -237,92 +142,143 @@ final class WatchdogReporter
 
                 captureException($exception);
             });
-        } catch (Throwable) {
-            // Never disrupt SimpleSAMLphp's error page rendering
-        } finally {
-            self::$inReporterCall = false;
-        }
+        });
     }
 
     /**
      * Called from WatchdogLoggingHandler::log() with the raw line and the current log format.
      */
-    public static function handleLog(int $level, string $line, string $format = ''): void
+    public function handleLog(int $level, string $line, string $format = ''): void
     {
-        if (!self::isEnabled() || self::$logCapture === null || self::$inReporterCall) {
+        if (!$this->isEnabled() || $this->inReporterCall) {
             return;
         }
 
-        self::$inReporterCall = true;
-        try {
-            self::$logCapture->log($level, $line, $format);
-        } finally {
-            self::$inReporterCall = false;
-        }
+        $this->guarded(fn () => $this->logCapture->log($level, $line, $format));
 
-        if (self::$logCapture->hasHeldEntry()) {
-            self::registerShutdownFlush();
-        }
-    }
-
-    public static function flushPendingLog(): void
-    {
-        if (self::$inReporterCall) {
-            return;
-        }
-
-        self::$inReporterCall = true;
-        try {
-            self::$logCapture?->flush();
-        } finally {
-            self::$inReporterCall = false;
+        if ($this->logCapture->hasHeldEntry() && !$this->shutdownFlushRegistered) {
+            $this->shutdownFlushRegistered = true;
+            register_shutdown_function(function (): void {
+                // Reset first: entries logged later during shutdown register a new flush
+                $this->shutdownFlushRegistered = false;
+                $this->flushLog();
+            });
         }
     }
 
     /**
-     * Sends what was captured during the request, once the response is finished.
+     * What the end of the request does: sends the held log entry and, once the
+     * response is finished, what was captured during the request.
+     */
+    public function finishRequest(): void
+    {
+        $this->flushLog();
+
+        // Not skipped when a fatal error left the guard set. The breaker's warning must not become an event
+        $this->guarded(fn () => $this->transport?->drain(), evenIfSet: true);
+    }
+
+    private function flushLog(): void
+    {
+        $this->guarded($this->logCapture->flush(...));
+    }
+
+    /**
+     * The only way into the SDK: what it logs or raises meanwhile must not come back as an event.
      *
-     * @internal runs at shutdown; public for the tests
+     * @return ?Throwable what the call threw; null also when the call was skipped
      */
-    public static function drain(): void
+    private function guarded(Closure $call, bool $evenIfSet = false): ?Throwable
     {
-        self::flushPendingLog();
+        if ($this->inReporterCall && !$evenIfSet) {
+            return null;
+        }
 
-        // Not skipped when a fatal error left the flag set. The breaker's warning must not become an event
-        self::$inReporterCall = true;
+        $this->inReporterCall = true;
         try {
-            self::$transport?->drain();
+            $call();
+        } catch (Throwable $e) {
+            return $e;
         } finally {
-            self::$inReporterCall = false;
+            $this->inReporterCall = false;
         }
+
+        return null;
     }
 
-    /**
-     * Reset static state (intended for unit tests).
-     */
-    public static function resetForTests(): void
-    {
-        self::$initialized = false;
-        self::$config = null;
-        self::$logCapture = null;
-        self::$inReporterCall = false;
-        self::$breaker = null;
-        self::$transport = null;
-        self::$initError = null;
-    }
+    private function bindClient(
+        CircuitBreaker $breaker,
+        ?TransportInterface $transport,
+        ?HttpClientInterface $httpClient,
+        ?Closure $finishResponse,
+    ): void {
+        $config = $this->config;
+        // The SDK silently drops an invalid DSN; parsing it here surfaces the reason
+        Dsn::createFromString($config->dsn);
 
-    private static function registerShutdownFlush(): void
-    {
-        if (self::$shutdownFlushRegistered) {
-            return;
+        $options = [
+            'dsn' => $config->dsn,
+            'environment' => $config->environment,
+            'send_default_pii' => $config->sendDefaultPii,
+            'http_timeout' => $config->httpTimeout,
+            'http_connect_timeout' => $config->httpConnectTimeout,
+            'http_client' => new BreakerHttpClient(
+                $httpClient ?? new HttpClient(Client::SDK_IDENTIFIER, Client::SDK_VERSION),
+                $breaker,
+                static function () use ($config): void {
+                    try {
+                        Logger::warning(sprintf(
+                            'ucowatchdog: collector unreachable, sending paused for %d s',
+                            $config->breakerTtl,
+                        ));
+                    } catch (Throwable) {
+                        // Never let the notice break the request
+                    }
+                },
+            ),
+            'integrations' => static function (array $integrations): array {
+                // SimpleSAMLphp has its own ExceptionHandler (hook_exception_handler)
+                // and ErrorHandler (which logs via Logger::error). Disabling the SDK's
+                // built-in exception/error listeners avoids duplicate reports and
+                // ensures our SAML noise filter is respected, while keeping
+                // FatalErrorListenerIntegration for fatal PHP shutdown errors.
+                return array_values(array_filter(
+                    $integrations,
+                    static fn (object $integration): bool =>
+                        !$integration instanceof ExceptionListenerIntegration
+                        && !$integration instanceof ErrorListenerIntegration,
+                ));
+            },
+            'before_send' => static function (Event $event): Event {
+                return Scrubber::scrubEvent($event);
+            },
+        ];
+
+        if ($config->release !== null) {
+            $options['release'] = $config->release;
         }
-        self::$shutdownFlushRegistered = true;
 
-        register_shutdown_function(static function (): void {
-            // Reset first: entries logged later during shutdown register a new flush
-            self::$shutdownFlushRegistered = false;
-            self::flushPendingLog();
-        });
+        $finishResponse ??= self::finishResponseFunction();
+        if ($finishResponse !== null) {
+            register_shutdown_function(function (): void {
+                // Registered from within shutdown to run after the functions that can still capture
+                register_shutdown_function($this->finishRequest(...));
+            });
+        }
+
+        // What Sentry\init() does, with the SDK's own transport behind the queue
+        $builder = ClientBuilder::create($options);
+        $this->transport = new DeferredTransport(
+            $transport ?? $builder->getTransport(),
+            $finishResponse === null ? null : static function () use ($finishResponse): void {
+                $finishResponse();
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    // The native session lock would hold the user's next request until the sends end
+                    session_write_close();
+                }
+            },
+        );
+        SentrySdk::init()->bindClient($builder->setTransport($this->transport)->getClient());
     }
 
     private static function finishResponseFunction(): ?Closure
@@ -336,44 +292,7 @@ final class WatchdogReporter
         return null;
     }
 
-    private static function loadConfig(): WatchdogConfig
-    {
-        try {
-            $moduleConfig = Configuration::getOptionalConfig('module_ucowatchdog.php');
-            $raw = $moduleConfig->toArray();
-            if ($raw !== []) {
-                return WatchdogConfig::fromArray($raw);
-            }
-        } catch (Throwable) {
-            // Fall back to standard environment variables if SSP config is unavailable
-        }
-
-        $ignoredCodesEnv = getenv('SENTRY_IGNORED_ERROR_CODES');
-        $raw = [
-            'dsn' => getenv('SENTRY_DSN') ?: '',
-            'environment' => getenv('SENTRY_ENVIRONMENT') ?: 'production',
-            'release' => getenv('SENTRY_RELEASE') ?: null,
-        ];
-
-        if ($ignoredCodesEnv !== false && trim($ignoredCodesEnv) !== '') {
-            $raw['ignored_error_codes'] = array_values(array_filter(
-                array_map('trim', explode(',', $ignoredCodesEnv)),
-            ));
-        }
-
-        return WatchdogConfig::fromArray($raw);
-    }
-
-    private static function sspCacheDir(): ?string
-    {
-        try {
-            return Configuration::getInstance()->getOptionalString('cachedir', null);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    private static function safeGetTrackId(): ?string
+    private function trackId(): ?string
     {
         try {
             $session = Session::getSessionFromRequest();

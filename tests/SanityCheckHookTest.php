@@ -10,6 +10,7 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
@@ -19,20 +20,20 @@ final class SanityCheckHookTest extends TestCase
 {
     protected function setUp(): void
     {
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig()));
         $config = Configuration::loadFromArray([]);
         Logger::setLoggingHandler(new WatchdogLoggingHandler($config, new CustomLoggingHandler($config)));
-        WatchdogReporter::resetForTests();
     }
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        Watchdog::reset();
         Logger::setLoggingHandler(null);
     }
 
     public function testEmptyDsnIsInfoNotError(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: ''));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: '')));
 
         $hookinfo = $this->runHook();
 
@@ -45,7 +46,7 @@ final class SanityCheckHookTest extends TestCase
 
     public function testMalformedDsnIsErrorWithReason(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: 'not-a-dsn'));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn')));
 
         $hookinfo = $this->runHook();
 
@@ -61,7 +62,7 @@ final class SanityCheckHookTest extends TestCase
     public function testRejectedInnerHandlerIsErrorWithReason(): void
     {
         $config = Configuration::loadFromArray([]);
-        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: 'sylog'));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(innerLoggingHandler: 'sylog')));
         try {
             new WatchdogLoggingHandler($config);
             $this->fail('The inner handler was accepted');

@@ -9,10 +9,7 @@ use Locale;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Sentry\Event;
-use Sentry\Transport\Result;
-use Sentry\Transport\ResultStatus;
-use Sentry\Transport\TransportInterface;
+use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Logger;
@@ -20,6 +17,7 @@ use SimpleSAML\Logger\ErrorLogLoggingHandler;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Session;
@@ -41,6 +39,8 @@ final class DiagnosticsControllerTest extends TestCase
     private string $defaultLocale;
 
     private ?string $breakerDir = null;
+
+    private WatchdogReporter $reporter;
 
     /**
      * SimpleSAMLphp only resolves templates, catalogues and assets below its own modules directory.
@@ -81,17 +81,18 @@ final class DiagnosticsControllerTest extends TestCase
         $_SERVER['REQUEST_URI'] = '/';
 
         $this->useLanguage('en');
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig()));
         Logger::setLogLevel(Logger::INFO);
         Logger::setLoggingHandler(
             new WatchdogLoggingHandler($this->config, new CustomLoggingHandler($this->config)),
         );
-        // The handler initializes the reporter; each test does it with its own config
-        WatchdogReporter::resetForTests();
     }
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        Watchdog::reset();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
         Session::clearInternalState();
         unset($_SERVER['REQUEST_URI']);
@@ -107,7 +108,7 @@ final class DiagnosticsControllerTest extends TestCase
 
     public function testJsonStatusReportsFailedInit(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: 'not-a-dsn'));
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn')));
 
         $status = $this->jsonStatus();
 
@@ -117,7 +118,7 @@ final class DiagnosticsControllerTest extends TestCase
 
     public function testJsonStatusHasNoInitErrorWhenDsnIsEmpty(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: ''));
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: '')));
 
         $status = $this->jsonStatus();
 
@@ -128,7 +129,7 @@ final class DiagnosticsControllerTest extends TestCase
 
     public function testShowsTheInnerHandlerInUseInsteadOfTheConfiguredOne(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: 'syslog'));
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(innerLoggingHandler: 'syslog')));
 
         $status = $this->jsonStatus();
         $html = $this->html($this->controller()->index(new Request()));
@@ -144,7 +145,7 @@ final class DiagnosticsControllerTest extends TestCase
 
     public function testShowsWhyTheInnerHandlerWasRejected(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: 'sylog'));
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(innerLoggingHandler: 'sylog')));
         try {
             new WatchdogLoggingHandler($this->config);
             $this->fail('The inner handler was accepted');
@@ -229,7 +230,7 @@ final class DiagnosticsControllerTest extends TestCase
             $this->assertStringContainsString('class="message-box error"', $this->html($response), $type);
         }
 
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->finishRequest();
         $this->assertSame([], $transport->events);
     }
 
@@ -239,7 +240,7 @@ final class DiagnosticsControllerTest extends TestCase
 
         $this->controller()->trigger($this->post(['type' => 'reset']));
 
-        $this->assertTrue(WatchdogReporter::isBreakerOpen());
+        $this->assertTrue($this->reporter->isBreakerOpen());
     }
 
     public function testTriggerWithValidTokenSendsTheLogEvent(): void
@@ -249,7 +250,7 @@ final class DiagnosticsControllerTest extends TestCase
         $token = $this->tokenFrom($this->html($controller->index(new Request())));
 
         $response = $controller->trigger($this->post(['type' => 'log', 'csrf_token' => $token]));
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->finishRequest();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertStringContainsString('class="message-box success"', $this->html($response));
@@ -274,7 +275,7 @@ final class DiagnosticsControllerTest extends TestCase
 
         $controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token]));
 
-        $this->assertFalse(WatchdogReporter::isBreakerOpen());
+        $this->assertFalse($this->reporter->isBreakerOpen());
     }
 
     public function testPageHasNoInlineStylesOrScripts(): void
@@ -388,6 +389,7 @@ final class DiagnosticsControllerTest extends TestCase
             $this->createStub(Utils\Auth::class),
             new Menu(),
             Session::getSessionFromRequest(),
+            $this->reporter,
         );
     }
 
@@ -426,42 +428,31 @@ final class DiagnosticsControllerTest extends TestCase
         return array_combine(array_map(stripcslashes(...), $matches[1]), $matches[2]);
     }
 
-    /**
-     * @return TransportInterface&object{events: Event[]}
-     */
-    private function initReporter(bool $breakerOpen = false): TransportInterface
+    private function useReporter(WatchdogReporter $reporter): void
     {
-        $transport = new class () implements TransportInterface {
-            /** @var Event[] */
-            public array $events = [];
+        $this->reporter = $reporter;
+        // The logging handler takes it from the holder
+        Watchdog::install($reporter);
+    }
 
-            public function send(Event $event): Result
-            {
-                $this->events[] = $event;
-
-                return new Result(ResultStatus::success(), $event);
-            }
-
-            public function close(?int $timeout = null): Result
-            {
-                return new Result(ResultStatus::success());
-            }
-        };
+    private function initReporter(bool $breakerOpen = false): RecordingTransport
+    {
+        $transport = new RecordingTransport();
 
         if (!$breakerOpen) {
-            WatchdogReporter::init(new WatchdogConfig(dsn: self::DSN), $transport);
+            $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), $transport));
 
             return $transport;
         }
 
         $this->breakerDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
         mkdir($this->breakerDir);
-        WatchdogReporter::init(
+        $this->useReporter(new WatchdogReporter(
             new WatchdogConfig(dsn: self::DSN, breakerTtl: 60, breakerDir: $this->breakerDir),
             httpClient: (new FakeHttpClient())->unreachable(),
-        );
-        WatchdogReporter::handleException(new RuntimeException('collector down'));
-        $this->assertTrue(WatchdogReporter::isBreakerOpen());
+        ));
+        $this->reporter->handleException(new RuntimeException('collector down'));
+        $this->assertTrue($this->reporter->isBreakerOpen());
 
         return $transport;
     }

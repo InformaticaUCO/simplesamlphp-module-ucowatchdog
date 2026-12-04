@@ -9,6 +9,7 @@ use RuntimeException;
 use Sentry\Event;
 use Sentry\HttpClient\Request;
 use Sentry\Options;
+use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
@@ -30,10 +31,10 @@ final class CircuitBreakerTest extends TestCase
     /** @var string[] */
     public static array $logged = [];
 
+    private WatchdogReporter $reporter;
+
     protected function setUp(): void
     {
-        WatchdogReporter::resetForTests();
-
         $this->dir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
         mkdir($this->dir);
 
@@ -57,7 +58,8 @@ final class CircuitBreakerTest extends TestCase
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
         array_map('unlink', glob($this->dir . '/*') ?: []);
         rmdir($this->dir);
@@ -189,12 +191,23 @@ final class CircuitBreakerTest extends TestCase
         $this->newRequest($client, $missing);
         $this->logError('One');
         $this->logError('Two');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
+        $this->reporter->handleException(new RuntimeException('Boom'));
         $this->assertSame(1, $client->attempts);
 
         $this->newRequest($client, $missing);
         $this->logError();
         $this->assertSame(2, $client->attempts);
+    }
+
+    public function testNoMarkerIsWrittenWithoutATtl(): void
+    {
+        $client = (new FakeHttpClient())->unreachable();
+
+        $this->newRequest($client, ttl: 0);
+        $this->logError();
+
+        $this->assertSame(1, $client->attempts);
+        $this->assertSame([], glob($this->dir . '/*'));
     }
 
     public function testSdkCaptureOutsideTheReporterIsGatedToo(): void
@@ -228,13 +241,13 @@ final class CircuitBreakerTest extends TestCase
     {
         $client = (new FakeHttpClient())->unreachable();
         $this->newRequest($client);
-        $this->assertFalse(WatchdogReporter::isBreakerOpen());
+        $this->assertFalse($this->reporter->isBreakerOpen());
         $this->logError();
 
         $this->newRequest($client);
-        $this->assertTrue(WatchdogReporter::isBreakerOpen());
-        WatchdogReporter::resetBreaker();
-        $this->assertFalse(WatchdogReporter::isBreakerOpen());
+        $this->assertTrue($this->reporter->isBreakerOpen());
+        $this->reporter->resetBreaker();
+        $this->assertFalse($this->reporter->isBreakerOpen());
         $this->logError();
 
         $this->assertSame(2, $client->attempts);
@@ -250,8 +263,7 @@ final class CircuitBreakerTest extends TestCase
 
     private function newRequest(FakeHttpClient $client, ?string $dir = null, int $ttl = 60): void
     {
-        WatchdogReporter::resetForTests();
-        WatchdogReporter::init(
+        $this->reporter = new WatchdogReporter(
             new WatchdogConfig(dsn: self::DSN, breakerTtl: $ttl, breakerDir: $dir ?? $this->dir),
             null,
             $client,
@@ -260,7 +272,7 @@ final class CircuitBreakerTest extends TestCase
 
     private function logError(string $message = 'Boom'): void
     {
-        WatchdogReporter::handleLog(Logger::ERR, $message);
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, $message);
+        $this->reporter->finishRequest();
     }
 }

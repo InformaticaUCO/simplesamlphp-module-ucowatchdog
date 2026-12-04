@@ -12,7 +12,7 @@ use SimpleSAML\Logger\FileLoggingHandler;
 use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Logger\StandardErrorLoggingHandler;
 use SimpleSAML\Logger\SyslogLoggingHandler;
-use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use Throwable;
 
 /**
@@ -29,29 +29,26 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         'stderr' => StandardErrorLoggingHandler::class,
     ];
 
-    /** Kept for the diagnostics: SimpleSAMLphp discards the handler whose constructor throws. */
-    private static ?string $innerHandlerError = null;
-
     private LoggingHandlerInterface $innerHandler;
 
     private string $logFormat = '';
 
     public function __construct(Configuration $config, ?LoggingHandlerInterface $innerHandler = null)
     {
-        self::$innerHandlerError = null;
+        Watchdog::setInnerHandlerError(null);
 
-        WatchdogReporter::init();
+        // Builds the reporter now, so that fatal errors are reported from here on
+        $innerName = Watchdog::reporter()->getConfig()->innerLoggingHandler;
 
         if ($innerHandler !== null) {
             $this->innerHandler = $innerHandler;
             return;
         }
 
-        $innerName = WatchdogReporter::getConfig()->innerLoggingHandler;
         try {
             $this->innerHandler = $this->createInnerHandler($innerName, $config);
         } catch (Throwable $e) {
-            self::$innerHandlerError = $e->getMessage();
+            Watchdog::setInnerHandlerError($e->getMessage());
             throw $e;
         }
     }
@@ -62,7 +59,7 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         $this->innerHandler->log($level, $string);
 
         // Forward breadcrumbs / error-level entries to GlitchTip/Sentry
-        WatchdogReporter::handleLog($level, $string, $this->logFormat);
+        Watchdog::reporter()->handleLog($level, $string, $this->logFormat);
     }
 
     public function setLogFormat(string $format): void
@@ -93,7 +90,7 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         return [
             'logging_handler' => $handler === null ? null : get_debug_type($handler),
             'inner_logging_handler' => $active ? get_debug_type($handler->innerHandler) : null,
-            'inner_logging_handler_error' => $active ? null : self::$innerHandlerError,
+            'inner_logging_handler_error' => $active ? null : Watchdog::innerHandlerError(),
         ];
     }
 
