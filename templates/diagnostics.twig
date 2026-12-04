@@ -1,136 +1,143 @@
-{% set pagetitle = 'Watchdog Error Reporting Diagnostics' %}
+{% set pagetitle = 'Watchdog error reporting diagnostics'|trans %}
 {% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/diagnostics.css', 'ucowatchdog') }}">
+{% endblock %}
 
 {% block content %}
     <h2>{{ pagetitle }}</h2>
 
     {% if flash is not null %}
-        <div class="message-box">
-            <strong>{{ flash.type|upper }}:</strong> {{ flash.message }}
-        </div>
+        <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
     {% endif %}
 
-    <h3>Current Configuration Status</h3>
-    <table class="pure-table pure-table-bordered" style="width: 100%; margin-bottom: 1.5rem;">
+    <h3>{{ 'Current configuration status'|trans }}</h3>
+    <table class="pure-table pure-table-bordered ucowatchdog-table ucowatchdog-status mb-4">
         <tbody>
             <tr>
-                <th style="width: 35%; text-align: left;">Reporting active</th>
+                <th>{{ 'Reporting active'|trans }}</th>
                 <td>
                     {% if status.init_error is not null %}
-                        <strong style="color: #b71c1c;">Initialization failed</strong>: {{ status.init_error }}
+                        <strong class="ucowatchdog-ko">{{ 'Initialization failed'|trans }}</strong>: {{ status.init_error }}
                     {% elseif status.enabled %}
-                        <strong style="color: #1b5e20;">Enabled</strong> (DSN configured &amp; SDK loaded)
+                        <strong class="ucowatchdog-ok">{{ 'Enabled'|trans }}</strong> {{ '(DSN configured and SDK loaded)'|trans }}
                     {% else %}
-                        <strong style="color: #b71c1c;">Disabled</strong> (set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)
+                        <strong class="ucowatchdog-ko">{{ 'Disabled'|trans }}</strong> {{ '(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)'|trans|raw }}
                     {% endif %}
                 </td>
             </tr>
             <tr>
-                <th style="text-align: left;">Circuit breaker</th>
+                <th>{{ 'Circuit breaker'|trans }}</th>
                 <td>
                     {% if status.breaker_open %}
-                        <strong style="color: #b71c1c;">Open</strong> (collector unreachable; sending paused for up to <code>{{ status.breaker_ttl }}</code> s)
-                        <form method="post" action="{{ triggerUrl }}" style="display: inline;">
+                        <strong class="ucowatchdog-ko">{{ 'Open'|trans }}</strong> {{ '(collector unreachable; sending paused for up to %ttl% s)'|trans({'%ttl%': status.breaker_ttl}) }}
+                        <form method="post" action="{{ triggerUrl }}" class="ucowatchdog-inline-form">
+                            <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                             <input type="hidden" name="type" value="reset">
-                            <button type="submit" class="pure-button">Reset</button>
+                            <button type="submit" class="pure-button">{{ 'Reset'|trans }}</button>
                         </form>
                     {% else %}
-                        <strong style="color: #1b5e20;">Closed</strong>
+                        <strong class="ucowatchdog-ok">{{ 'Closed'|trans }}</strong>
                     {% endif %}
                 </td>
             </tr>
             <tr>
-                <th style="text-align: left;">Environment</th>
+                <th>{{ 'Environment'|trans }}</th>
                 <td><code>{{ status.environment }}</code></td>
             </tr>
             <tr>
-                <th style="text-align: left;">Release</th>
-                <td>{% if status.release %}<code>{{ status.release }}</code>{% else %}<em>not set</em>{% endif %}</td>
+                <th>{{ 'Release'|trans }}</th>
+                <td>{% if status.release %}<code>{{ status.release }}</code>{% else %}<em>{{ 'not set'|trans }}</em>{% endif %}</td>
             </tr>
             <tr>
-                <th style="text-align: left;">Traces sample rate</th>
+                <th>{{ 'Traces sample rate'|trans }}</th>
                 <td><code>{{ status.traces_sample_rate }}</code></td>
             </tr>
             <tr>
-                <th style="text-align: left;">Send default PII</th>
+                <th>{{ 'Send default PII'|trans }}</th>
                 <td><code>{{ status.send_default_pii ? 'true' : 'false' }}</code></td>
             </tr>
             <tr>
-                <th style="text-align: left;">Inner logging handler</th>
+                <th>{{ 'Inner logging handler'|trans }}</th>
                 <td><code>{{ status.inner_logging_handler }}</code></td>
             </tr>
             <tr>
-                <th style="text-align: left;">Email error report form (<code>errorreporting</code>)</th>
-                <td><code>{{ status.errorreporting_form_enabled ? 'enabled' : 'disabled' }}</code></td>
+                <th>{{ 'Email error report form (<code>errorreporting</code>)'|trans|raw }}</th>
+                <td>{% if status.errorreporting_form_enabled %}{{ 'enabled'|trans }}{% else %}{{ 'disabled'|trans }}{% endif %}</td>
             </tr>
             <tr>
-                <th style="text-align: left;">Ignored SAML error codes</th>
+                <th>{{ 'Ignored SAML error codes'|trans }}</th>
                 <td>
                     {% if status.ignored_error_codes is not empty %}
                         {% for code in status.ignored_error_codes %}
                             <code>{{ code }}</code>{% if not loop.last %}, {% endif %}
                         {% endfor %}
                     {% else %}
-                        <em>none</em>
+                        <em>{{ 'none'|trans }}</em>
                     {% endif %}
                 </td>
             </tr>
         </tbody>
     </table>
 
-    <p style="margin-bottom: 1.5rem;">
-        <a href="{{ jsonStatusUrl }}" class="pure-button">View status as JSON</a>
+    <p class="mb-4">
+        <a href="{{ jsonStatusUrl }}" class="pure-button">{{ 'View status as JSON'|trans }}</a>
     </p>
 
-    <h3>Trigger Diagnostic Events</h3>
-    <p>Use the actions below to verify that errors reach your GlitchTip / Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests will display the standard SimpleSAMLphp error page.</p>
+    <h3>{{ 'Trigger diagnostic events'|trans }}</h3>
+    <p>{{ 'Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page.'|trans|raw }}</p>
 
-    <table class="pure-table pure-table-bordered" style="width: 100%; margin-top: 1rem;">
+    <table class="pure-table pure-table-bordered ucowatchdog-table mt-3">
         <thead>
             <tr>
-                <th>Test</th>
-                <th>Expected Behaviour</th>
-                <th style="width: 180px;">Action</th>
+                <th>{{ 'Test'|trans }}</th>
+                <th>{{ 'Expected behaviour'|trans }}</th>
+                <th class="ucowatchdog-action">{{ 'Action'|trans }}</th>
             </tr>
         </thead>
         <tbody>
             <tr>
-                <td><strong>SAML Error (<code>MetadataNotFound</code>)</strong></td>
-                <td>Displays the SimpleSAMLphp error page and sends an event tagged with <code>saml.error_code=METADATANOTFOUND</code>, <code>saml.sp_entity_id</code>, and <code>track_id</code>.</td>
+                <td><strong>{{ 'SAML error (<code>MetadataNotFound</code>)'|trans|raw }}</strong></td>
+                <td>{{ 'Displays the SimpleSAMLphp error page and sends an event tagged with <code>saml.error_code=METADATANOTFOUND</code>, <code>saml.sp_entity_id</code> and <code>track_id</code>.'|trans|raw }}</td>
                 <td>
                     <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                         <input type="hidden" name="type" value="saml">
-                        <button type="submit" class="pure-button pure-button-red">Trigger SAML error</button>
+                        <button type="submit" class="pure-button pure-button-red">{{ 'Trigger SAML error'|trans }}</button>
                     </form>
                 </td>
             </tr>
             <tr>
-                <td><strong>Unhandled PHP Exception (<code>RuntimeException</code>)</strong></td>
-                <td>Displays the SimpleSAMLphp error page and sends an uncaught <code>RuntimeException</code> with full stack trace and preceding breadcrumb.</td>
+                <td><strong>{{ 'Unhandled PHP exception (<code>RuntimeException</code>)'|trans|raw }}</strong></td>
+                <td>{{ 'Displays the SimpleSAMLphp error page and sends an uncaught <code>RuntimeException</code> with full stack trace and preceding breadcrumb.'|trans|raw }}</td>
                 <td>
                     <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                         <input type="hidden" name="type" value="exception">
-                        <button type="submit" class="pure-button pure-button-red">Trigger exception</button>
+                        <button type="submit" class="pure-button pure-button-red">{{ 'Trigger exception'|trans }}</button>
                     </form>
                 </td>
             </tr>
             <tr>
-                <td><strong>Logger Error (<code>Logger::error()</code>)</strong></td>
-                <td>Writes to the normal log file and forwards an <code>ERR</code> message to GlitchTip/Sentry without leaving this page.</td>
+                <td><strong>{{ 'Logger error (<code>Logger::error()</code>)'|trans|raw }}</strong></td>
+                <td>{{ 'Writes to the normal log file and forwards an <code>ERR</code> message to GlitchTip or Sentry without leaving this page.'|trans|raw }}</td>
                 <td>
                     <form method="post" action="{{ triggerUrl }}">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                         <input type="hidden" name="type" value="log">
-                        <button type="submit" class="pure-button pure-button-primary">Send log error</button>
+                        <button type="submit" class="pure-button pure-button-primary">{{ 'Send log error'|trans }}</button>
                     </form>
                 </td>
             </tr>
             <tr>
-                <td><strong>Ignored Client Error (<code>NoState</code>)</strong></td>
-                <td>Displays the <code>NOSTATE</code> error page, but should <strong>NOT</strong> be sent to GlitchTip/Sentry when <code>NOSTATE</code> is in <code>ignored_error_codes</code>.</td>
+                <td><strong>{{ 'Ignored client error (<code>NoState</code>)'|trans|raw }}</strong></td>
+                <td>{{ 'Displays the <code>NOSTATE</code> error page, but must <strong>not</strong> be sent to GlitchTip or Sentry while <code>NOSTATE</code> is in <code>ignored_error_codes</code>.'|trans|raw }}</td>
                 <td>
                     <form method="post" action="{{ triggerUrl }}" target="_blank">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                         <input type="hidden" name="type" value="ignored">
-                        <button type="submit" class="pure-button">Trigger ignored error</button>
+                        <button type="submit" class="pure-button">{{ 'Trigger ignored error'|trans }}</button>
                     </form>
                 </td>
             </tr>

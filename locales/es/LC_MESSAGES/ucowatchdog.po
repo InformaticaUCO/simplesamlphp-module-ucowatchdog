@@ -1,0 +1,143 @@
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Project-Id-Version: ucowatchdog\n"
+"X-Domain: ucowatchdog\n"
+
+msgid "(collector unreachable; sending paused for up to %ttl% s)"
+msgstr "(no se puede contactar con el «collector»; envío en pausa durante %ttl% s como máximo)"
+
+msgid "(DSN configured and SDK loaded)"
+msgstr "(DSN configurado y SDK cargado)"
+
+msgid "(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)"
+msgstr "(falta definir <code>SENTRY_DSN</code> o <code>dsn</code> en <code>module_ucowatchdog.php</code>)"
+
+msgid "Action"
+msgstr "Acción"
+
+msgid "Circuit breaker"
+msgstr "Circuit breaker"
+
+msgid "Circuit breaker reset. The next event will be sent."
+msgstr "«Circuit breaker» restablecido. El próximo evento se enviará."
+
+msgid "Closed"
+msgstr "Cerrado"
+
+msgid "Current configuration status"
+msgstr "Estado de la configuración"
+
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgid "disabled"
+msgstr "desactivado"
+
+msgid "Displays the <code>NOSTATE</code> error page, but must <strong>not</strong> be sent to GlitchTip or Sentry while <code>NOSTATE</code> is in <code>ignored_error_codes</code>."
+msgstr "Muestra la página de error <code>NOSTATE</code>, pero <strong>no</strong> debe enviarse a GlitchTip ni a Sentry mientras <code>NOSTATE</code> figure en <code>ignored_error_codes</code>."
+
+msgid "Displays the SimpleSAMLphp error page and sends an event tagged with <code>saml.error_code=METADATANOTFOUND</code>, <code>saml.sp_entity_id</code> and <code>track_id</code>."
+msgstr "Muestra la página de error de SimpleSAMLphp y envía un evento con las etiquetas <code>saml.error_code=METADATANOTFOUND</code>, <code>saml.sp_entity_id</code> y <code>track_id</code>."
+
+msgid "Displays the SimpleSAMLphp error page and sends an uncaught <code>RuntimeException</code> with full stack trace and preceding breadcrumb."
+msgstr "Muestra la página de error de SimpleSAMLphp y envía una <code>RuntimeException</code> no capturada, con la traza completa y el «breadcrumb» previo."
+
+msgid "Email error report form (<code>errorreporting</code>)"
+msgstr "Formulario para avisar de errores por correo (<code>errorreporting</code>)"
+
+msgid "Enabled"
+msgstr "Activado"
+
+msgid "enabled"
+msgstr "activado"
+
+msgid "Environment"
+msgstr "Entorno"
+
+msgid "Expected behaviour"
+msgstr "Resultado esperado"
+
+msgid "Ignored client error (<code>NoState</code>)"
+msgstr "Error de cliente ignorado (<code>NoState</code>)"
+
+msgid "Ignored SAML error codes"
+msgstr "Códigos de error SAML ignorados"
+
+msgid "Initialization failed"
+msgstr "Error de inicialización"
+
+msgid "Inner logging handler"
+msgstr "«Logging handler» interno"
+
+msgid "Logger error (<code>Logger::error()</code>)"
+msgstr "Error de registro (<code>Logger::error()</code>)"
+
+msgid "none"
+msgstr "ninguno"
+
+msgid "not set"
+msgstr "sin definir"
+
+msgid "Open"
+msgstr "Abierto"
+
+msgid "Release"
+msgstr "Versión"
+
+msgid "Reporting active"
+msgstr "Envío activo"
+
+msgid "Reset"
+msgstr "Restablecer"
+
+msgid "SAML error (<code>MetadataNotFound</code>)"
+msgstr "Error SAML (<code>MetadataNotFound</code>)"
+
+msgid "Send default PII"
+msgstr "Enviar datos personales por defecto"
+
+msgid "Send log error"
+msgstr "Enviar error de registro"
+
+msgid "Test"
+msgstr "Prueba"
+
+msgid "Test error logged with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard."
+msgstr "Se ha registrado un error de prueba con un «breadcrumb» previo. Debería aparecer en el panel de GlitchTip o Sentry."
+
+msgid "The request is not valid or the page has expired. Nothing was triggered; try again."
+msgstr "La petición no es válida o la página ha caducado. No se ha generado ningún evento; inténtelo de nuevo."
+
+msgid "Traces sample rate"
+msgstr "Tasa de muestreo de trazas"
+
+msgid "Trigger diagnostic events"
+msgstr "Generar eventos de prueba"
+
+msgid "Trigger exception"
+msgstr "Provocar excepción"
+
+msgid "Trigger ignored error"
+msgstr "Provocar error ignorado"
+
+msgid "Trigger SAML error"
+msgstr "Provocar error SAML"
+
+msgid "Unhandled PHP exception (<code>RuntimeException</code>)"
+msgstr "Excepción de PHP no capturada (<code>RuntimeException</code>)"
+
+msgid "Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page."
+msgstr "Estas acciones sirven para comprobar que los errores llegan a la instancia de GlitchTip o Sentry con las etiquetas SAML esperadas y el <code>track_id</code>. Las pruebas de excepción muestran la página de error habitual de SimpleSAMLphp."
+
+msgid "View status as JSON"
+msgstr "Ver el estado en JSON"
+
+msgid "Watchdog error reporting diagnostics"
+msgstr "Diagnóstico del envío de errores de Watchdog"
+
+msgid "Writes to the normal log file and forwards an <code>ERR</code> message to GlitchTip or Sentry without leaving this page."
+msgstr "Escribe en el registro habitual y reenvía un mensaje <code>ERR</code> a GlitchTip o Sentry sin salir de esta página."

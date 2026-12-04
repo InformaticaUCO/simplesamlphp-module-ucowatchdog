@@ -11,6 +11,9 @@ use SimpleSAML\XHTML\Template;
  */
 function ucowatchdog_hook_configpage(Template &$template): void
 {
+    $template->getLocalization()->addModuleDomain('ucowatchdog');
+    // The admin template only falls back to domains registered as default
+    Translate::addDefaultDomain('ucowatchdog');
     $template->data['links'][] = [
         'href' => Module::getModuleURL('ucowatchdog/diagnostics'),
         'text' => Translate::noop('Watchdog error reporting diagnostics'),
