@@ -13,6 +13,10 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
   - Caps log events per request (`max_log_events_per_request`, default `5`).
   - Deduplicates exception logs emitted by `SimpleSAML\Error\Error::show()`.
   - Keeps PHP fatal shutdown error capture enabled while avoiding duplicate exception/warning captures.
+- **Sends after the response (PHP-FPM, LiteSpeed)**:
+  - Events are queued and sent at shutdown, after finishing the response (`fastcgi_finish_request()` / `litespeed_finish_request()`) and releasing the PHP session, so neither the page nor the user's next request waits for the collector. The worker stays busy until the sends end.
+  - With native PHP sessions, a later shutdown function can no longer write to the session once an event has been sent.
+  - Under other SAPIs (mod_php, CLI) events are sent when captured and the user waits for the collector, up to `http_timeout` per event.
 - **Circuit breaker for an unreachable collector**:
   - After a failed send (network error, timeout or 5xx) nothing is sent for `breaker_ttl` seconds (default `60`), in any request. Then a single request retries.
   - State is a marker file in SimpleSAMLphp's `cachedir` (or `breaker_dir`). If it cannot be written, the pause only covers the failing request.
@@ -109,6 +113,8 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
    - **Unhandled PHP Exception**: verifies uncaught exception reporting with breadcrumbs.
    - **Logger Error**: verifies `WatchdogLoggingHandler` forwarding.
    - **Ignored Client Error (`NoState`)**: verifies the noise filter suppresses client noise.
+
+   Under PHP-FPM the test event is sent after the page is served: reload the page to see the circuit breaker state that results from it.
 
 ## Development & Testing
 

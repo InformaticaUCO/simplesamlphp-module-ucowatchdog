@@ -26,7 +26,8 @@ $config = [
     // Keep PII disabled by default on an Identity Provider
     'send_default_pii' => false,
 
-    // Short HTTP timeouts so an unreachable collector never stalls authentication
+    // Short HTTP timeouts: a slow collector keeps the worker busy this long per event and,
+    // outside PHP-FPM/LiteSpeed (where events are sent after the response), the user waiting
     'http_timeout' => 2.0,
     'http_connect_timeout' => 1.0,
 
@@ -40,8 +41,8 @@ $config = [
     // (ERR = 3 captures ERR, CRIT, ALERT, EMERG; lower levels are recorded as breadcrumbs)
     'log_capture_level' => \SimpleSAML\Logger::ERR,
 
-    // Cap on log-originated events per request. Sending is synchronous, so this
-    // bounds the delay a burst of errors can add.
+    // Cap on log-originated events per request: bounds the time a burst of errors keeps
+    // the worker sending (and the user waiting, outside PHP-FPM/LiteSpeed).
     'max_log_events_per_request' => 5,
 
     // Seconds without sending after a failed send (network error, timeout or 5xx),
