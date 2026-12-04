@@ -69,7 +69,19 @@ env[SENTRY_ENVIRONMENT] = "production"
 
 When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module stays inactive with zero overhead.
 
-### 2. Enable in `config/config.php`
+### 2. Carry over the current `logging.handler`
+
+The next step replaces `logging.handler` in `config/config.php`, and the module cannot know its previous value. **Before replacing it**, copy that value to `inner_logging_handler` in `config/module_ucowatchdog.php`:
+
+```php
+'inner_logging_handler' => 'syslog', // the value logging.handler has now
+```
+
+- If `logging.handler` is not set, use `'syslog'`, SimpleSAMLphp's default on the web (on the command line it is `'stderr'`).
+- If you skip this step, logs go to a file (`logging.logfile` in `loggingdir`) and stop reaching their previous destination, such as a central syslog server.
+- Valid values are `'file'`, `'syslog'`, `'errorlog'`, `'stderr'` or the name of a class that implements `LoggingHandlerInterface`, other than `WatchdogLoggingHandler` and its subclasses. With any other value SimpleSAMLphp writes all logs to PHP's `error_log`, with a `CRIT` line that names the problem, and log messages are not sent to GlitchTip/Sentry.
+
+### 3. Enable in `config/config.php`
 
 ```php
 // Enable the module
@@ -78,7 +90,7 @@ When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module s
     'ucowatchdog' => true,
 ],
 
-// Use WatchdogLoggingHandler (delegates to 'file' by default, configurable in module_ucowatchdog.php)
+// Use WatchdogLoggingHandler (delegates to inner_logging_handler, see step 2)
 'logging.handler' => \SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler::class,
 
 // Optional: hide the email error report form when GlitchTip/Sentry is configured
@@ -90,6 +102,7 @@ When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module s
 1. Log in as a SimpleSAMLphp administrator.
 2. Open **Admin → Configuration** — you will see:
    - A sanity check line showing whether Watchdog reporting is enabled.
+   - A sanity check line showing the inner logging handler in use, or why it cannot be used.
    - A **Watchdog error reporting diagnostics** link under the configuration tools.
 3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings (or append `?format=json`) and trigger test events:
    - **SAML Error (`MetadataNotFound`)**: verifies SAML tags, `track_id`, and error page rendering.

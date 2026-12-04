@@ -12,6 +12,7 @@ use SimpleSAML\Locale\Translate;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\admin\Controller\Menu;
+use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -136,7 +137,7 @@ final class DiagnosticsController
             'environment' => $watchdogConfig->environment,
             'release' => $watchdogConfig->release,
             'send_default_pii' => $watchdogConfig->sendDefaultPii,
-            'inner_logging_handler' => $watchdogConfig->innerLoggingHandler,
+            ...WatchdogLoggingHandler::status(),
             'log_capture_level' => $watchdogConfig->logCaptureLevel,
             'max_log_events_per_request' => $watchdogConfig->maxLogEventsPerRequest,
             'breaker_open' => WatchdogReporter::isBreakerOpen(),

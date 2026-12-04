@@ -55,8 +55,20 @@
                 <td><code>{{ status.send_default_pii ? 'true' : 'false' }}</code></td>
             </tr>
             <tr>
+                <th>{{ 'Logging handler in use'|trans }}</th>
+                <td>{% if status.logging_handler is not null %}<code>{{ status.logging_handler }}</code>{% else %}<em>{{ 'none'|trans }}</em>{% endif %}</td>
+            </tr>
+            <tr>
                 <th>{{ 'Inner logging handler'|trans }}</th>
-                <td><code>{{ status.inner_logging_handler }}</code></td>
+                <td>
+                    {% if status.inner_logging_handler_error is not null %}
+                        <strong class="ucowatchdog-ko">{{ 'Not usable'|trans }}</strong>: {{ status.inner_logging_handler_error }}
+                    {% elseif status.inner_logging_handler is not null %}
+                        <code>{{ status.inner_logging_handler }}</code>
+                    {% else %}
+                        <strong class="ucowatchdog-ko">{{ 'Not in use'|trans }}</strong> {{ '(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)'|trans|raw }}
+                    {% endif %}
+                </td>
             </tr>
             <tr>
                 <th>{{ 'Email error report form (<code>errorreporting</code>)'|trans|raw }}</th>

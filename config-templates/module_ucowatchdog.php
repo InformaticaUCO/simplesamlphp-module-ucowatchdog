@@ -30,7 +30,10 @@ $config = [
     'http_timeout' => 2.0,
     'http_connect_timeout' => 1.0,
 
-    // Inner SimpleSAMLphp logging handler ('file', 'syslog', 'errorlog', 'stderr', or FQCN)
+    // Where logs are written: the value 'logging.handler' had in config.php before it was
+    // replaced with WatchdogLoggingHandler ('syslog' if it was not set, SimpleSAMLphp's default).
+    // Options: 'file', 'syslog', 'errorlog', 'stderr' or a class name. If this option is not
+    // set, logs go to a file. An invalid value sends them to PHP's error_log.
     'inner_logging_handler' => 'file',
 
     // Minimum SimpleSAML\Logger level forwarded as standalone messages

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
+use InvalidArgumentException;
 use Locale;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -15,7 +16,7 @@ use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Logger;
-use SimpleSAML\Logger\LoggingHandlerInterface;
+use SimpleSAML\Logger\ErrorLogLoggingHandler;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
@@ -76,26 +77,14 @@ final class DiagnosticsControllerTest extends TestCase
         $this->defaultLocale = Locale::getDefault();
         Locale::setDefault('en');
 
-        $inner = new class () implements LoggingHandlerInterface {
-            public function __construct(?Configuration $config = null)
-            {
-            }
-
-            public function log(int $level, string $string): void
-            {
-            }
-
-            public function setLogFormat(string $format): void
-            {
-            }
-        };
-
         // SimpleSAMLphp reads it when it creates the session
         $_SERVER['REQUEST_URI'] = '/';
 
         $this->useLanguage('en');
         Logger::setLogLevel(Logger::INFO);
-        Logger::setLoggingHandler(new WatchdogLoggingHandler($this->config, $inner));
+        Logger::setLoggingHandler(
+            new WatchdogLoggingHandler($this->config, new CustomLoggingHandler($this->config)),
+        );
         // The handler initializes the reporter; each test does it with its own config
         WatchdogReporter::resetForTests();
     }
@@ -135,6 +124,56 @@ final class DiagnosticsControllerTest extends TestCase
         $this->assertFalse($status['enabled']);
         $this->assertArrayHasKey('init_error', $status);
         $this->assertNull($status['init_error']);
+    }
+
+    public function testShowsTheInnerHandlerInUseInsteadOfTheConfiguredOne(): void
+    {
+        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: 'syslog'));
+
+        $status = $this->jsonStatus();
+        $html = $this->html($this->controller()->index(new Request()));
+
+        $this->assertSame(WatchdogLoggingHandler::class, $status['logging_handler']);
+        $this->assertSame(CustomLoggingHandler::class, $status['inner_logging_handler']);
+        $this->assertNull($status['inner_logging_handler_error']);
+        $this->assertStringContainsString('<code>' . WatchdogLoggingHandler::class . '</code>', $html);
+        $this->assertStringContainsString('<code>' . CustomLoggingHandler::class . '</code>', $html);
+        $this->assertStringNotContainsString('Not usable', $html);
+        $this->assertStringNotContainsString('Not in use', $html);
+    }
+
+    public function testShowsWhyTheInnerHandlerWasRejected(): void
+    {
+        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: 'sylog'));
+        try {
+            new WatchdogLoggingHandler($this->config);
+            $this->fail('The inner handler was accepted');
+        } catch (InvalidArgumentException) {
+            Logger::setLoggingHandler(new ErrorLogLoggingHandler($this->config));
+        }
+
+        $status = $this->jsonStatus();
+        $html = $this->html($this->controller()->index(new Request()));
+
+        $this->assertSame(ErrorLogLoggingHandler::class, $status['logging_handler']);
+        $this->assertNull($status['inner_logging_handler']);
+        $this->assertStringContainsString("'sylog'", $status['inner_logging_handler_error']);
+        $this->assertStringContainsString('<code>' . ErrorLogLoggingHandler::class . '</code>', $html);
+        $this->assertMatchesRegularExpression('#Not usable</strong>: .*sylog#', $html);
+    }
+
+    public function testShowsThatTheWatchdogHandlerIsNotInUse(): void
+    {
+        Logger::setLoggingHandler(new ErrorLogLoggingHandler($this->config));
+
+        $status = $this->jsonStatus();
+        $html = $this->html($this->controller()->index(new Request()));
+
+        $this->assertSame(ErrorLogLoggingHandler::class, $status['logging_handler']);
+        $this->assertNull($status['inner_logging_handler']);
+        $this->assertNull($status['inner_logging_handler_error']);
+        $this->assertStringContainsString('<code>' . ErrorLogLoggingHandler::class . '</code>', $html);
+        $this->assertStringContainsString('Not in use</strong>', $html);
     }
 
     public function testEveryFormCarriesTheSessionToken(): void

@@ -13,6 +13,9 @@ msgstr "(no se puede contactar con el «collector»; envío en pausa durante %tt
 msgid "(DSN configured and SDK loaded)"
 msgstr "(DSN configurado y SDK cargado)"
 
+msgid "(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)"
+msgstr "(<code>logging.handler</code> no tiene el valor <code>WatchdogLoggingHandler</code>)"
+
 msgid "(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)"
 msgstr "(falta definir <code>SENTRY_DSN</code> o <code>dsn</code> en <code>module_ucowatchdog.php</code>)"
 
@@ -76,8 +79,17 @@ msgstr "«Logging handler» interno"
 msgid "Logger error (<code>Logger::error()</code>)"
 msgstr "Error de registro (<code>Logger::error()</code>)"
 
+msgid "Logging handler in use"
+msgstr "«Logging handler» en uso"
+
 msgid "none"
 msgstr "ninguno"
+
+msgid "Not in use"
+msgstr "No se usa"
+
+msgid "Not usable"
+msgstr "No se puede usar"
 
 msgid "not set"
 msgstr "sin definir"
