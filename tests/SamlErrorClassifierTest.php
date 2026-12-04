@@ -4,40 +4,125 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
+use Exception;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SimpleSAML\Configuration;
+use SimpleSAML\Error\AuthSource;
+use SimpleSAML\Error\Error;
+use SimpleSAML\Error\ErrorCodes;
+use SimpleSAML\Error\InvalidCredential;
+use SimpleSAML\Error\MetadataNotFound;
+use SimpleSAML\Error\MethodNotAllowed;
+use SimpleSAML\Error\NoState;
+use SimpleSAML\Error\NotFound;
+use SimpleSAML\Error\UserAborted;
+use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucowatchdog\SamlErrorClassifier;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Throwable;
 
 final class SamlErrorClassifierTest extends TestCase
 {
-    public function testIgnoresDefaultClientNoiseCodes(): void
-    {
-        $config = new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1');
+    private const DSN = 'https://key@glitchtip.example.org/1';
 
-        foreach (['NOSTATE', 'NOTFOUND', 'NOTFOUNDREASON', 'METHODNOTALLOWED', 'USERABORTED', 'WRONGUSERPASS'] as $code) {
-            $err = $this->createFakeSspError($code);
-            $this->assertTrue(SamlErrorClassifier::shouldIgnore($err, $config), "Expected {$code} to be ignored");
-        }
+    /** @var array<string, mixed> */
+    private array $server;
+
+    protected function setUp(): void
+    {
+        // NotFound builds the current URL from the SimpleSAMLphp configuration and the request.
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([]));
+        $this->server = $_SERVER;
+        $_SERVER['REQUEST_URI'] = '/simplesaml/module.php/missing';
     }
 
-    public function testDoesNotIgnoreServerOrSamlIntegrationErrors(): void
+    protected function tearDown(): void
     {
-        $config = new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1');
+        $_SERVER = $this->server;
+        Configuration::clearInternalState();
+    }
 
-        foreach (['METADATANOTFOUND', 'PROCESSAUTHNREQUEST', 'PROCESSASSERTION', 'AUTHSOURCEERROR', 'LDAPERROR', 'UNHANDLEDEXCEPTION', 'CONFIG'] as $code) {
-            $err = $this->createFakeSspError($code);
-            $this->assertFalse(SamlErrorClassifier::shouldIgnore($err, $config), "Expected {$code} NOT to be ignored");
-        }
+    /**
+     * @return array<string, array{callable(): Throwable}>
+     */
+    public static function defaultIgnoredErrors(): array
+    {
+        return [
+            'NoState' => [static fn () => new NoState()],
+            'NotFound' => [static fn () => new NotFound()],
+            'NotFound with reason' => [static fn () => new NotFound('Unknown page')],
+            'MethodNotAllowed' => [static fn () => new MethodNotAllowed(new Exception('POST not allowed'))],
+            'UserAborted' => [static fn () => new UserAborted()],
+            'WRONGUSERPASS' => [static fn () => new Error(ErrorCodes::WRONGUSERPASS)],
+            'InvalidCredential' => [static fn () => new InvalidCredential('Wrong password')],
+            'Symfony MethodNotAllowedHttpException' => [static fn () => new MethodNotAllowedHttpException(['GET'])],
+        ];
+    }
 
-        $this->assertFalse(SamlErrorClassifier::shouldIgnore(new RuntimeException('DB connection failed'), $config));
+    #[DataProvider('defaultIgnoredErrors')]
+    public function testIgnoresDefaultClientNoise(callable $newError): void
+    {
+        $error = $newError();
+        $this->assertTrue(SamlErrorClassifier::shouldIgnore($error, new WatchdogConfig(dsn: self::DSN)));
+        $this->assertTrue(SamlErrorClassifier::shouldIgnore($error, WatchdogConfig::fromArray(['dsn' => self::DSN])));
+    }
+
+    /**
+     * @return array<string, array{callable(): Throwable}>
+     */
+    public static function reportedErrors(): array
+    {
+        return [
+            'MetadataNotFound' => [static fn () => new MetadataNotFound('https://sp.example.org/')],
+            'PROCESSAUTHNREQUEST' => [static fn () => new Error(ErrorCodes::PROCESSAUTHNREQUEST)],
+            'PROCESSASSERTION' => [static fn () => new Error(ErrorCodes::PROCESSASSERTION)],
+            'AuthSource' => [static fn () => new AuthSource('example-ldap', 'LDAP down')],
+            'UNHANDLEDEXCEPTION' => [static fn () => new Error(ErrorCodes::UNHANDLEDEXCEPTION)],
+            'CONFIG' => [static fn () => new Error(ErrorCodes::CONFIG)],
+            'SAML status error' => [static fn () => new SamlError('urn:oasis:names:tc:SAML:2.0:status:Responder')],
+            'RuntimeException' => [static fn () => new RuntimeException('DB connection failed')],
+        ];
+    }
+
+    #[DataProvider('reportedErrors')]
+    public function testDoesNotIgnoreServerOrSamlIntegrationErrors(callable $newError): void
+    {
+        $this->assertFalse(SamlErrorClassifier::shouldIgnore($newError(), new WatchdogConfig(dsn: self::DSN)));
+    }
+
+    /**
+     * @return array<string, array{string, callable(): Throwable}>
+     */
+    public static function errorsByCode(): array
+    {
+        return [
+            'NoState' => ['NOSTATE', static fn () => new NoState()],
+            'NotFound' => ['NOTFOUND', static fn () => new NotFound()],
+            'NotFound with reason' => ['NOTFOUNDREASON', static fn () => new NotFound('Unknown page')],
+            'MethodNotAllowed' => ['METHODNOTALLOWED', static fn () => new MethodNotAllowed(new Exception('POST not allowed'))],
+            'UserAborted' => ['USERABORTED', static fn () => new UserAborted()],
+            'WRONGUSERPASS' => ['WRONGUSERPASS', static fn () => new Error(ErrorCodes::WRONGUSERPASS)],
+        ];
+    }
+
+    #[DataProvider('errorsByCode')]
+    public function testRemovingCodeFromIgnoredErrorCodesReportsTheError(string $code, callable $newError): void
+    {
+        $config = WatchdogConfig::fromArray([
+            'dsn' => self::DSN,
+            'ignored_error_codes' => array_values(array_diff(WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES, [$code])),
+        ]);
+
+        $this->assertFalse(SamlErrorClassifier::shouldIgnore($newError(), $config));
     }
 
     public function testRespectsCustomIgnoredExceptions(): void
     {
         $config = WatchdogConfig::fromArray([
-            'dsn' => 'https://key@glitchtip.example.org/1',
+            'dsn' => self::DSN,
             'ignored_exceptions' => [RuntimeException::class],
         ]);
 
@@ -46,72 +131,42 @@ final class SamlErrorClassifierTest extends TestCase
 
     public function testExtractsSamlContextAndScrubsSensitiveParameters(): void
     {
-        $cause = new class (
-            'urn:oasis:names:tc:SAML:2.0:status:Responder',
-            'urn:oasis:names:tc:SAML:2.0:status:AuthnFailed',
-            'Upstream IdP failed'
-        ) extends RuntimeException {
-            public function __construct(
-                private string $status,
-                private ?string $subStatus,
-                private ?string $statusMessage,
-            ) {
-                parent::__construct($status);
-            }
-
-            public function getStatus(): string
-            {
-                return $this->status;
-            }
-
-            public function getSubStatus(): ?string
-            {
-                return $this->subStatus;
-            }
-
-            public function getStatusMessage(): ?string
-            {
-                return $this->statusMessage;
-            }
-        };
-
-        $err = $this->createFakeSspError('METADATANOTFOUND', [
+        $err = new Error([
+            ErrorCodes::METADATANOTFOUND,
             '%ENTITYID%' => 'https://sp.example.org/shibboleth',
             'password' => 'supersecret',
             'SAMLResponse' => 'base64payload',
-        ], $cause);
+        ]);
 
         $ctx = SamlErrorClassifier::extractContext($err, 'ab12cd34ef');
 
         $this->assertSame('METADATANOTFOUND', $ctx['tags']['saml.error_code']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['tags']['saml.sp_entity_id']);
         $this->assertSame('ab12cd34ef', $ctx['tags']['track_id']);
-        $this->assertSame('Responder', $ctx['tags']['saml.status']);
-        $this->assertSame('AuthnFailed', $ctx['tags']['saml.sub_status']);
-        $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message']);
         $this->assertSame(SamlErrorClassifier::REDACTED, $ctx['extra']['saml_parameters']['password']);
         $this->assertSame(SamlErrorClassifier::REDACTED, $ctx['extra']['saml_parameters']['SAMLResponse']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['extra']['saml_parameters']['%ENTITYID%']);
     }
 
+    public function testExtractsSamlStatusFromPreviousException(): void
+    {
+        $samlError = new SamlError(
+            'urn:oasis:names:tc:SAML:2.0:status:Responder',
+            'urn:oasis:names:tc:SAML:2.0:status:AuthnFailed',
+            'Upstream IdP failed',
+        );
+
+        $ctx = SamlErrorClassifier::extractContext(new RuntimeException('Login failed', 0, $samlError));
+
+        $this->assertSame(RuntimeException::class, $ctx['tags']['exception.class']);
+        $this->assertSame('Responder', $ctx['tags']['saml.status']);
+        $this->assertSame('AuthnFailed', $ctx['tags']['saml.sub_status']);
+        $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message']);
+    }
+
     public function testExtractsAuthSourceAndFallbackQuerySpEntityId(): void
     {
-        $err = new class ('example-ldap') extends RuntimeException {
-            public function __construct(private string $authSource)
-            {
-                parent::__construct('AUTHSOURCEERROR');
-            }
-
-            public function getErrorCode(): string
-            {
-                return 'AUTHSOURCEERROR';
-            }
-
-            public function getAuthSource(): string
-            {
-                return $this->authSource;
-            }
-        };
+        $err = new AuthSource('example-ldap', 'LDAP down');
 
         $ctx = SamlErrorClassifier::extractContext($err, '_NOTRACKIDYET_', ['spentityid' => 'https://sp.example.org/']);
 
@@ -136,33 +191,5 @@ final class SamlErrorClassifierTest extends TestCase
         $this->assertSame(SamlErrorClassifier::REDACTED, $scrubbed['Cookie']);
         $this->assertSame(SamlErrorClassifier::REDACTED, $scrubbed['nested']['user_password']);
         $this->assertSame('ok', $scrubbed['nested']['safe_field']);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     */
-    private function createFakeSspError(string $errorCode, array $parameters = [], ?Throwable $previous = null): Throwable
-    {
-        return new class ($errorCode, $parameters, $previous) extends RuntimeException {
-            /** @param array<string, mixed> $parameters */
-            public function __construct(
-                private string $errorCode,
-                private array $parameters,
-                ?Throwable $previous,
-            ) {
-                parent::__construct($errorCode, 0, $previous);
-            }
-
-            public function getErrorCode(): string
-            {
-                return $this->errorCode;
-            }
-
-            /** @return array<string, mixed> */
-            public function getParameters(): array
-            {
-                return $this->parameters;
-            }
-        };
     }
 }
