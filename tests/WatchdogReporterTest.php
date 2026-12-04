@@ -11,9 +11,6 @@ use Sentry\ClientInterface;
 use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
-use Sentry\Transport\Result;
-use Sentry\Transport\ResultStatus;
-use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\Error as SspError;
 use SimpleSAML\Logger;
@@ -27,10 +24,10 @@ final class WatchdogReporterTest extends TestCase
 {
     private const DSN = 'https://key@glitchtip.example.org/1';
 
+    private WatchdogReporter $reporter;
+
     protected function setUp(): void
     {
-        WatchdogReporter::resetForTests();
-
         // The track ID lookup logs a session error when there is no SimpleSAMLphp config
         Logger::setLoggingHandler(new class () implements LoggingHandlerInterface {
             public function __construct(?Configuration $config = null)
@@ -49,7 +46,8 @@ final class WatchdogReporterTest extends TestCase
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
     }
 
@@ -57,17 +55,17 @@ final class WatchdogReporterTest extends TestCase
     {
         $transport = $this->initReporter();
 
-        WatchdogReporter::handleLog(
+        $this->reporter->handleLog(
             Logger::ERR,
             '[abcdef1234] SimpleSAML\Error\Exception: Warning - oops at /a.php:3',
             '[%trackid] %msg',
         );
-        WatchdogReporter::handleLog(Logger::ERR, 'Backtrace:');
-        WatchdogReporter::handleLog(Logger::ERR, '1 /a.php:3 (foo)');
-        WatchdogReporter::handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
+        $this->reporter->handleLog(Logger::ERR, 'Backtrace:');
+        $this->reporter->handleLog(Logger::ERR, '1 /a.php:3 (foo)');
+        $this->reporter->handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
         $this->assertCount(0, $transport->events, 'Event must wait for its backtrace');
 
-        WatchdogReporter::handleLog(Logger::INFO, 'Unrelated line');
+        $this->reporter->handleLog(Logger::INFO, 'Unrelated line');
 
         $this->assertCount(1, $transport->events);
         $event = $transport->events[0];
@@ -83,10 +81,10 @@ final class WatchdogReporterTest extends TestCase
     {
         $transport = $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Earlier error');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
-        WatchdogReporter::handleLog(Logger::ERR, 'RuntimeException: Boom');
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'Earlier error');
+        $this->reporter->handleException(new RuntimeException('Boom'));
+        $this->reporter->handleLog(Logger::ERR, 'RuntimeException: Boom');
+        $this->reporter->finishRequest();
 
         $this->assertCount(2, $transport->events);
         $this->assertSame('Earlier error', $transport->events[0]->getMessage());
@@ -97,10 +95,10 @@ final class WatchdogReporterTest extends TestCase
     {
         $transport = $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Earlier error');
-        WatchdogReporter::handleException(new SspError('WRONGUSERPASS'));
-        WatchdogReporter::handleLog(Logger::ERR, 'WRONGUSERPASS');
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'Earlier error');
+        $this->reporter->handleException(new SspError('WRONGUSERPASS'));
+        $this->reporter->handleLog(Logger::ERR, 'WRONGUSERPASS');
+        $this->reporter->finishRequest();
 
         $this->assertSame(['Earlier error'], $this->messages($transport->events));
     }
@@ -116,11 +114,11 @@ final class WatchdogReporterTest extends TestCase
         $failing->expects($this->once())->method('captureMessage')->willThrowException(new RuntimeException('SDK'));
 
         $hub->bindClient($failing);
-        WatchdogReporter::handleLog(Logger::ERR, 'First');
-        WatchdogReporter::handleLog(Logger::ERR, 'Second');
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'First');
+        $this->reporter->handleLog(Logger::ERR, 'Second');
+        $this->reporter->finishRequest();
         $hub->bindClient($client);
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
+        $this->reporter->handleException(new RuntimeException('Boom'));
 
         $this->assertCount(1, $transport->events);
         $this->assertSame(['First', 'Second'], $this->messages($transport->events[0]->getBreadcrumbs()));
@@ -129,21 +127,42 @@ final class WatchdogReporterTest extends TestCase
     public function testLinesLoggedWhileSendingAreIgnored(): void
     {
         $transport = $this->initReporter();
-        configureScope(static function (Scope $scope): void {
-            $scope->addEventProcessor(static function (Event $event): Event {
-                WatchdogReporter::handleLog(Logger::ERR, 'Logged while sending');
-                WatchdogReporter::handleLog(Logger::INFO, 'Breadcrumb while sending');
+        $reporter = $this->reporter;
+        configureScope(static function (Scope $scope) use ($reporter): void {
+            $scope->addEventProcessor(static function (Event $event) use ($reporter): Event {
+                $reporter->handleLog(Logger::ERR, 'Logged while sending');
+                $reporter->handleLog(Logger::INFO, 'Breadcrumb while sending');
 
                 return $event;
             });
         });
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'Boom');
+        $this->reporter->handleException(new RuntimeException('Boom'));
+        $this->reporter->finishRequest();
 
         $this->assertCount(2, $transport->events);
         $this->assertSame(['Boom'], $this->messages($transport->events[1]->getBreadcrumbs()));
+    }
+
+    public function testErrorLoggedWhileSendingDoesNotBecomeAnEvent(): void
+    {
+        $transport = $this->initReporter();
+        $reporter = $this->reporter;
+        configureScope(static function (Scope $scope) use ($reporter): void {
+            $scope->addEventProcessor(static function (Event $event) use ($reporter): Event {
+                $reporter->handleLog(Logger::ERR, 'Logged while sending');
+                $reporter->handleLog(Logger::INFO, 'Next line');
+
+                return $event;
+            });
+        });
+
+        $reporter->handleLog(Logger::ERR, 'Boom');
+        $reporter->finishRequest();
+        $reporter->finishRequest();
+
+        $this->assertSame(['Boom'], $this->messages($transport->events));
     }
 
     public function testCapturedEventArrivesScrubbed(): void
@@ -155,8 +174,8 @@ final class WatchdogReporterTest extends TestCase
             'cookies' => ['SimpleSAMLSessionID' => '123'],
         ]);
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'Boom');
+        $this->reporter->finishRequest();
 
         $this->assertCount(1, $transport->events);
         $this->assertSame([
@@ -168,12 +187,13 @@ final class WatchdogReporterTest extends TestCase
 
     public function testMalformedDsnDisablesReportingAndKeepsTheReason(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: 'not-a-dsn'));
+        $this->reporter = new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn', environment: 'staging'));
 
-        $this->assertFalse(WatchdogReporter::isEnabled());
+        $this->assertFalse($this->reporter->isEnabled());
+        $this->assertSame('staging', $this->reporter->getConfig()->environment);
         $this->assertSame(
             'The "<dsn>" DSN must contain a scheme, a host, a user and a path component.',
-            WatchdogReporter::getInitError(),
+            $this->reporter->getInitError(),
         );
     }
 
@@ -181,8 +201,8 @@ final class WatchdogReporterTest extends TestCase
     {
         $this->initReporter();
 
-        $this->assertTrue(WatchdogReporter::isEnabled());
-        $this->assertNull(WatchdogReporter::getInitError());
+        $this->assertTrue($this->reporter->isEnabled());
+        $this->assertNull($this->reporter->getInitError());
     }
 
     /**
@@ -211,29 +231,13 @@ final class WatchdogReporterTest extends TestCase
         });
     }
 
-    /**
-     * @return TransportInterface&object{events: Event[]}
-     */
-    private function initReporter(int $maxLogEvents = 5): TransportInterface
+    private function initReporter(int $maxLogEvents = 5): RecordingTransport
     {
-        $transport = new class () implements TransportInterface {
-            /** @var Event[] */
-            public array $events = [];
-
-            public function send(Event $event): Result
-            {
-                $this->events[] = $event;
-
-                return new Result(ResultStatus::success(), $event);
-            }
-
-            public function close(?int $timeout = null): Result
-            {
-                return new Result(ResultStatus::success());
-            }
-        };
-
-        WatchdogReporter::init(new WatchdogConfig(dsn: self::DSN, maxLogEventsPerRequest: $maxLogEvents), $transport);
+        $transport = new RecordingTransport();
+        $this->reporter = new WatchdogReporter(
+            new WatchdogConfig(dsn: self::DSN, maxLogEventsPerRequest: $maxLogEvents),
+            $transport,
+        );
 
         return $transport;
     }

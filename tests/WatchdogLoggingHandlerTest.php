@@ -7,11 +7,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
-use Sentry\Event;
-use Sentry\Transport\Result;
-use Sentry\Transport\ResultStatus;
-use Sentry\Transport\TransportInterface;
+use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -20,6 +16,7 @@ use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Logger\StandardErrorLoggingHandler;
 use SimpleSAML\Logger\SyslogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use stdClass;
@@ -37,12 +34,13 @@ final class WatchdogLoggingHandlerTest extends TestCase
         $this->logDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6)) . '/';
         mkdir($this->logDir);
         $this->errorLog = (string) ini_set('error_log', $this->logDir . 'php.log');
-        WatchdogReporter::resetForTests();
     }
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        Watchdog::reset();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
         Configuration::clearInternalState();
         ini_set('error_log', $this->errorLog);
@@ -52,7 +50,7 @@ final class WatchdogLoggingHandlerTest extends TestCase
 
     public function testDelegatesLogAndFormatToInnerHandler(): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: ''));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: '')));
 
         $inner = new class () implements LoggingHandlerInterface {
             /** @var array<int, array{level: int, message: string}> */
@@ -97,30 +95,27 @@ final class WatchdogLoggingHandlerTest extends TestCase
     #[DataProvider('formatOrders')]
     public function testMessageAndTrackIdAreExtractedWithTheLogFormat(bool $formatFirst): void
     {
-        $events = [];
-        $transport = $this->createStub(TransportInterface::class);
-        $transport->method('send')->willReturnCallback(static function (Event $event) use (&$events): Result {
-            $events[] = [$event->getMessage(), $event->getTags()];
-
-            return new Result(ResultStatus::success(), $event);
-        });
+        $transport = new RecordingTransport();
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig()));
         $config = $this->sspConfig();
         $handler = new WatchdogLoggingHandler($config, new CustomLoggingHandler($config));
 
         if ($formatFirst) {
             $handler->setLogFormat('%level %stat[%trackid] %msg');
         }
-        WatchdogReporter::resetForTests();
-        WatchdogReporter::init(new WatchdogConfig(dsn: self::DSN), $transport);
+        $reporter = new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), $transport);
+        Watchdog::install($reporter);
         if (!$formatFirst) {
             $handler->setLogFormat('%level %stat[%trackid] %msg');
         }
 
         $handler->log(Logger::ERR, '%level [abcdef1234] Boom');
         $handler->log(Logger::ERR, '%level STAT [abcdef1234] saml20-idp-SSO');
-        WatchdogReporter::flushPendingLog();
+        $reporter->finishRequest();
 
-        $this->assertSame([['Boom', ['source' => 'logger', 'track_id' => 'abcdef1234']]], $events);
+        $this->assertCount(1, $transport->events);
+        $this->assertSame('Boom', $transport->events[0]->getMessage());
+        $this->assertSame(['source' => 'logger', 'track_id' => 'abcdef1234'], $transport->events[0]->getTags());
     }
 
     /**
@@ -145,7 +140,7 @@ final class WatchdogLoggingHandlerTest extends TestCase
     #[DataProvider('validInnerHandlers')]
     public function testUsesTheConfiguredInnerHandler(string $name, string $expected): void
     {
-        WatchdogReporter::init(new WatchdogConfig(innerLoggingHandler: $name));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(innerLoggingHandler: $name)));
 
         Logger::setLoggingHandler(new WatchdogLoggingHandler($this->sspConfig()));
 
@@ -181,7 +176,7 @@ final class WatchdogLoggingHandlerTest extends TestCase
     #[DataProvider('invalidInnerHandlers')]
     public function testRejectsAnInvalidInnerHandler(string $name, string $reason, string $dsn): void
     {
-        WatchdogReporter::init(new WatchdogConfig(dsn: $dsn, innerLoggingHandler: $name));
+        Watchdog::install(new WatchdogReporter(new WatchdogConfig(dsn: $dsn, innerLoggingHandler: $name)));
 
         try {
             new WatchdogLoggingHandler($this->sspConfig());
@@ -230,8 +225,6 @@ final class WatchdogLoggingHandlerTest extends TestCase
 
     public function testStatusReportsThatTheWatchdogHandlerIsNotInUse(): void
     {
-        // Forgets the error of any handler rejected earlier in this process
-        new WatchdogLoggingHandler($this->sspConfig(), new CustomLoggingHandler($this->sspConfig()));
         $this->useSimpleSamlphpLogger('errorlog', 'syslog');
 
         $this->assertSame([
@@ -239,16 +232,6 @@ final class WatchdogLoggingHandlerTest extends TestCase
             'inner_logging_handler' => null,
             'inner_logging_handler_error' => null,
         ], WatchdogLoggingHandler::status());
-    }
-
-    public function testHandleExceptionSetsDeduplicationFlagEvenWhenDisabled(): void
-    {
-        WatchdogReporter::init(new WatchdogConfig(dsn: ''));
-        $this->assertFalse(WatchdogReporter::isExceptionHandled());
-
-        WatchdogReporter::handleException(new RuntimeException('Test'));
-
-        $this->assertTrue(WatchdogReporter::isExceptionHandled());
     }
 
     private function sspConfig(string $handler = 'stderr', string $logFile = 'simplesamlphp.log'): Configuration

@@ -9,12 +9,10 @@ use Closure;
 use RuntimeException;
 use Sentry\Event;
 use Sentry\SentrySdk;
-use Sentry\Transport\Result;
-use Sentry\Transport\ResultStatus;
-use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
@@ -32,10 +30,10 @@ final class DeferredSendTest extends TestCase
 
     private string $dir;
 
+    private WatchdogReporter $reporter;
+
     protected function setUp(): void
     {
-        WatchdogReporter::resetForTests();
-
         $this->dir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
         mkdir($this->dir);
 
@@ -49,7 +47,7 @@ final class DeferredSendTest extends TestCase
             public function log(int $level, string $string): void
             {
                 DeferredSendTest::$logged[] = $string;
-                WatchdogReporter::handleLog($level, $string);
+                Watchdog::reporter()->handleLog($level, $string);
             }
 
             public function setLogFormat(string $format): void
@@ -60,7 +58,9 @@ final class DeferredSendTest extends TestCase
 
     protected function tearDown(): void
     {
-        WatchdogReporter::resetForTests();
+        Watchdog::reset();
+        // Shutdown functions of the reporters built here must find no client
+        SentrySdk::init();
         Logger::setLoggingHandler(null);
         array_map(unlink(...), glob($this->dir . '/*') ?: []);
         rmdir($this->dir);
@@ -70,12 +70,12 @@ final class DeferredSendTest extends TestCase
     {
         $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Logged error');
-        WatchdogReporter::handleLog(Logger::INFO, 'Next line');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
+        $this->reporter->handleLog(Logger::ERR, 'Logged error');
+        $this->reporter->handleLog(Logger::INFO, 'Next line');
+        $this->reporter->handleException(new RuntimeException('Boom'));
         $this->assertSame([], $this->timeline());
 
-        WatchdogReporter::drain();
+        $this->reporter->finishRequest();
 
         $this->assertSame(['finish', 'Logged error', 'RuntimeException'], $this->timeline());
     }
@@ -84,8 +84,8 @@ final class DeferredSendTest extends TestCase
     {
         $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Last line of the request');
-        WatchdogReporter::drain();
+        $this->reporter->handleLog(Logger::ERR, 'Last line of the request');
+        $this->reporter->finishRequest();
 
         $this->assertSame(['finish', 'Last line of the request'], $this->timeline());
     }
@@ -94,13 +94,13 @@ final class DeferredSendTest extends TestCase
     {
         $transport = $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::NOTICE, 'Before the error');
-        WatchdogReporter::handleLog(Logger::ERR, '[abcdef1234] Logged error', '[%trackid] %msg');
-        WatchdogReporter::handleLog(Logger::ERR, 'Backtrace:');
-        WatchdogReporter::handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
-        WatchdogReporter::handleLog(Logger::NOTICE, 'After the error');
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
-        WatchdogReporter::drain();
+        $this->reporter->handleLog(Logger::NOTICE, 'Before the error');
+        $this->reporter->handleLog(Logger::ERR, '[abcdef1234] Logged error', '[%trackid] %msg');
+        $this->reporter->handleLog(Logger::ERR, 'Backtrace:');
+        $this->reporter->handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
+        $this->reporter->handleLog(Logger::NOTICE, 'After the error');
+        $this->reporter->handleException(new RuntimeException('Boom'));
+        $this->reporter->finishRequest();
 
         [$logged, $exception] = $transport->events;
         $this->assertSame(['source' => 'logger', 'track_id' => 'abcdef1234'], $logged->getTags());
@@ -115,9 +115,9 @@ final class DeferredSendTest extends TestCase
         $transport = $this->initReporter(maxLogEvents: 2);
 
         foreach (['One', 'Two', 'Three', 'Four'] as $message) {
-            WatchdogReporter::handleLog(Logger::ERR, $message);
+            $this->reporter->handleLog(Logger::ERR, $message);
         }
-        WatchdogReporter::drain();
+        $this->reporter->finishRequest();
 
         $this->assertSame(['finish', 'One', 'Two'], $this->timeline());
         $this->assertCount(2, $transport->events);
@@ -127,8 +127,8 @@ final class DeferredSendTest extends TestCase
     {
         $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::INFO, 'Only a breadcrumb');
-        WatchdogReporter::drain();
+        $this->reporter->handleLog(Logger::INFO, 'Only a breadcrumb');
+        $this->reporter->finishRequest();
 
         $this->assertSame([], $this->timeline());
     }
@@ -137,10 +137,10 @@ final class DeferredSendTest extends TestCase
     {
         $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'During the request');
-        WatchdogReporter::drain();
-        WatchdogReporter::handleLog(Logger::ERR, 'Logged by a later shutdown function');
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->handleLog(Logger::ERR, 'During the request');
+        $this->reporter->finishRequest();
+        $this->reporter->handleLog(Logger::ERR, 'Logged by a later shutdown function');
+        $this->reporter->finishRequest();
         captureMessage('Captured by the SDK');
 
         $this->assertSame(
@@ -153,7 +153,7 @@ final class DeferredSendTest extends TestCase
     {
         $this->initReporter();
 
-        WatchdogReporter::drain();
+        $this->reporter->finishRequest();
         captureMessage('Fatal error seen late');
 
         $this->assertSame(['finish', 'Fatal error seen late'], $this->timeline());
@@ -163,14 +163,14 @@ final class DeferredSendTest extends TestCase
     {
         $transport = $this->initReporter(canFinish: false);
 
-        WatchdogReporter::handleLog(Logger::ERR, 'Logged error');
-        WatchdogReporter::handleLog(Logger::INFO, 'Next line');
+        $this->reporter->handleLog(Logger::ERR, 'Logged error');
+        $this->reporter->handleLog(Logger::INFO, 'Next line');
         $this->assertSame(['Logged error'], $this->timeline());
 
-        WatchdogReporter::handleException(new RuntimeException('Boom'));
+        $this->reporter->handleException(new RuntimeException('Boom'));
         $this->assertSame(['Logged error', 'RuntimeException'], $this->timeline());
 
-        WatchdogReporter::drain();
+        $this->reporter->finishRequest();
         $this->assertCount(2, $transport->events);
     }
 
@@ -180,24 +180,24 @@ final class DeferredSendTest extends TestCase
         $this->initReporter(http: $http);
 
         foreach (['One', 'Two', 'Three'] as $message) {
-            WatchdogReporter::handleLog(Logger::ERR, $message);
+            $this->reporter->handleLog(Logger::ERR, $message);
         }
         $this->assertSame(0, $http->attempts);
 
-        WatchdogReporter::drain();
+        $this->reporter->finishRequest();
 
         $this->assertSame(1, $http->attempts);
-        $this->assertTrue(WatchdogReporter::isBreakerOpen());
+        $this->assertTrue($this->reporter->isBreakerOpen());
     }
 
     public function testBreakerWarningIsLoggedWhileDrainingWithoutBecomingAnEvent(): void
     {
         $this->initReporter(http: (new FakeHttpClient())->unreachable(), logCaptureLevel: Logger::WARNING);
 
-        WatchdogReporter::handleLog(Logger::ERR, 'One');
-        WatchdogReporter::drain();
+        $this->reporter->handleLog(Logger::ERR, 'One');
+        $this->reporter->finishRequest();
         $lastEvent = SentrySdk::getCurrentHub()->getLastEventId();
-        WatchdogReporter::flushPendingLog();
+        $this->reporter->finishRequest();
 
         $this->assertCount(1, preg_grep('/collector unreachable, sending paused for 60 s$/', self::$logged) ?: []);
         $this->assertNotNull($lastEvent);
@@ -210,9 +210,9 @@ final class DeferredSendTest extends TestCase
             throw new RuntimeException('cannot finish the response');
         });
 
-        WatchdogReporter::handleLog(Logger::ERR, 'One');
-        WatchdogReporter::handleLog(Logger::ERR, 'Two');
-        WatchdogReporter::drain();
+        $this->reporter->handleLog(Logger::ERR, 'One');
+        $this->reporter->handleLog(Logger::ERR, 'Two');
+        $this->reporter->finishRequest();
 
         $this->assertSame(['One', 'Two'], $this->timeline());
     }
@@ -233,9 +233,6 @@ final class DeferredSendTest extends TestCase
         return $this->timeline;
     }
 
-    /**
-     * @return TransportInterface&object{events: Event[]}
-     */
     private function initReporter(
         int $maxLogEvents = 5,
         bool $canFinish = true,
@@ -243,36 +240,18 @@ final class DeferredSendTest extends TestCase
         ?Closure $finish = null,
         int $logCaptureLevel = Logger::ERR,
         bool $failing = false,
-    ): TransportInterface {
+    ): RecordingTransport {
         $record = function (string $entry): void {
             $this->timeline[] = $entry;
         };
-        $transport = new class ($record, $failing) implements TransportInterface {
-            /** @var Event[] */
-            public array $events = [];
-
-            public function __construct(private readonly Closure $record, private readonly bool $failing)
-            {
+        $transport = new RecordingTransport(static function (Event $event) use ($record, $failing): void {
+            $record($event->getMessage() ?? $event->getExceptions()[0]->getType());
+            if ($failing) {
+                throw new RuntimeException('transport failure');
             }
+        });
 
-            public function send(Event $event): Result
-            {
-                $this->events[] = $event;
-                ($this->record)($event->getMessage() ?? $event->getExceptions()[0]->getType());
-                if ($this->failing) {
-                    throw new RuntimeException('transport failure');
-                }
-
-                return new Result(ResultStatus::success(), $event);
-            }
-
-            public function close(?int $timeout = null): Result
-            {
-                return new Result(ResultStatus::success());
-            }
-        };
-
-        WatchdogReporter::init(
+        $this->reporter = new WatchdogReporter(
             new WatchdogConfig(
                 dsn: self::DSN,
                 logCaptureLevel: $logCaptureLevel,
@@ -283,6 +262,7 @@ final class DeferredSendTest extends TestCase
             $http,
             $canFinish ? ($finish ?? static fn () => $record('finish')) : null,
         );
+        Watchdog::install($this->reporter);
 
         return $transport;
     }

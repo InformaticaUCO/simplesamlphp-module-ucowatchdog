@@ -13,6 +13,7 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -35,17 +36,20 @@ final class DiagnosticsController
     private Utils\Auth $authUtils;
     private Menu $menu;
     private Session $session;
+    private WatchdogReporter $reporter;
 
     public function __construct(
         ?Configuration $config = null,
         ?Utils\Auth $authUtils = null,
         ?Menu $menu = null,
         ?Session $session = null,
+        ?WatchdogReporter $reporter = null,
     ) {
         $this->config = $config ?? Configuration::getInstance();
         $this->authUtils = $authUtils ?? new Utils\Auth();
         $this->menu = $menu ?? new Menu();
         $this->session = $session ?? Session::getSessionFromRequest();
+        $this->reporter = $reporter ?? Watchdog::reporter();
     }
 
     public function index(Request $request): Response
@@ -82,7 +86,7 @@ final class DiagnosticsController
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
 
         if ($type === 'reset') {
-            WatchdogReporter::resetBreaker();
+            $this->reporter->resetBreaker();
 
             return $this->renderDiagnosticsTemplate(
                 $this->buildStatusData(),
@@ -128,11 +132,11 @@ final class DiagnosticsController
      */
     private function buildStatusData(): array
     {
-        $watchdogConfig = WatchdogReporter::getConfig();
+        $watchdogConfig = $this->reporter->getConfig();
 
         return [
-            'enabled' => WatchdogReporter::isEnabled(),
-            'init_error' => WatchdogReporter::getInitError(),
+            'enabled' => $this->reporter->isEnabled(),
+            'init_error' => $this->reporter->getInitError(),
             'dsn_configured' => $watchdogConfig->isEnabled(),
             'environment' => $watchdogConfig->environment,
             'release' => $watchdogConfig->release,
@@ -140,7 +144,7 @@ final class DiagnosticsController
             ...WatchdogLoggingHandler::status(),
             'log_capture_level' => $watchdogConfig->logCaptureLevel,
             'max_log_events_per_request' => $watchdogConfig->maxLogEventsPerRequest,
-            'breaker_open' => WatchdogReporter::isBreakerOpen(),
+            'breaker_open' => $this->reporter->isBreakerOpen(),
             'breaker_ttl' => $watchdogConfig->breakerTtl,
             'ignored_error_codes' => $watchdogConfig->ignoredErrorCodes,
             'errorreporting_form_enabled' => $this->config->getOptionalBoolean('errorreporting', true),

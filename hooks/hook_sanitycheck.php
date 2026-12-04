@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
-use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Module\ucowatchdog\Watchdog;
 
 /**
  * Reports Watchdog error-tracking configuration status on Admin -> Configuration.
@@ -12,9 +12,10 @@ use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
  */
 function ucowatchdog_hook_sanitycheck(array &$hookinfo): void
 {
-    $config = WatchdogReporter::getConfig();
+    $reporter = Watchdog::reporter();
+    $config = $reporter->getConfig();
 
-    $initError = WatchdogReporter::getInitError();
+    $initError = $reporter->getInitError();
 
     if ($initError !== null) {
         $hookinfo['errors'][] = sprintf('[ucowatchdog] Error reporting initialization failed: %s', $initError);
