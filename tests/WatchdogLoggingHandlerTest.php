@@ -8,6 +8,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Sentry\Event;
+use Sentry\Transport\Result;
+use Sentry\Transport\ResultStatus;
+use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -80,6 +84,43 @@ final class WatchdogLoggingHandlerTest extends TestCase
         $this->assertCount(1, $inner->entries);
         $this->assertSame(Logger::ERR, $inner->entries[0]['level']);
         $this->assertSame('%date %level Boom', $inner->entries[0]['message']);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function formatOrders(): array
+    {
+        return ['format set before the reporter starts' => [true], 'format set afterwards' => [false]];
+    }
+
+    #[DataProvider('formatOrders')]
+    public function testMessageAndTrackIdAreExtractedWithTheLogFormat(bool $formatFirst): void
+    {
+        $events = [];
+        $transport = $this->createStub(TransportInterface::class);
+        $transport->method('send')->willReturnCallback(static function (Event $event) use (&$events): Result {
+            $events[] = [$event->getMessage(), $event->getTags()];
+
+            return new Result(ResultStatus::success(), $event);
+        });
+        $config = $this->sspConfig();
+        $handler = new WatchdogLoggingHandler($config, new CustomLoggingHandler($config));
+
+        if ($formatFirst) {
+            $handler->setLogFormat('%level %stat[%trackid] %msg');
+        }
+        WatchdogReporter::resetForTests();
+        WatchdogReporter::init(new WatchdogConfig(dsn: self::DSN), $transport);
+        if (!$formatFirst) {
+            $handler->setLogFormat('%level %stat[%trackid] %msg');
+        }
+
+        $handler->log(Logger::ERR, '%level [abcdef1234] Boom');
+        $handler->log(Logger::ERR, '%level STAT [abcdef1234] saml20-idp-SSO');
+        WatchdogReporter::flushPendingLog();
+
+        $this->assertSame([['Boom', ['source' => 'logger', 'track_id' => 'abcdef1234']]], $events);
     }
 
     /**

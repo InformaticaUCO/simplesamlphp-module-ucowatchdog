@@ -95,7 +95,7 @@ final class DeferredSendTest extends TestCase
         $transport = $this->initReporter();
 
         WatchdogReporter::handleLog(Logger::NOTICE, 'Before the error');
-        WatchdogReporter::handleLog(Logger::ERR, 'Logged error', 'abcdef1234');
+        WatchdogReporter::handleLog(Logger::ERR, '[abcdef1234] Logged error', '[%trackid] %msg');
         WatchdogReporter::handleLog(Logger::ERR, 'Backtrace:');
         WatchdogReporter::handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
         WatchdogReporter::handleLog(Logger::NOTICE, 'After the error');

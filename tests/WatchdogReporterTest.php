@@ -6,12 +6,16 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Sentry\Breadcrumb;
+use Sentry\ClientInterface;
 use Sentry\Event;
+use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\Error as SspError;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
@@ -53,7 +57,11 @@ final class WatchdogReporterTest extends TestCase
     {
         $transport = $this->initReporter();
 
-        WatchdogReporter::handleLog(Logger::ERR, 'SimpleSAML\Error\Exception: Warning - oops at /a.php:3', 'abcdef1234');
+        WatchdogReporter::handleLog(
+            Logger::ERR,
+            '[abcdef1234] SimpleSAML\Error\Exception: Warning - oops at /a.php:3',
+            '[%trackid] %msg',
+        );
         WatchdogReporter::handleLog(Logger::ERR, 'Backtrace:');
         WatchdogReporter::handleLog(Logger::ERR, '1 /a.php:3 (foo)');
         WatchdogReporter::handleLog(Logger::ERR, '0 /index.php:9 (N/A)');
@@ -71,29 +79,6 @@ final class WatchdogReporterTest extends TestCase
         );
     }
 
-    public function testConsecutiveErrorsAreSentSeparately(): void
-    {
-        $transport = $this->initReporter();
-
-        WatchdogReporter::handleLog(Logger::ERR, 'First');
-        WatchdogReporter::handleLog(Logger::ERR, 'Second');
-        WatchdogReporter::flushPendingLog();
-
-        $this->assertSame(['First', 'Second'], array_map(static fn (Event $e) => $e->getMessage(), $transport->events));
-    }
-
-    public function testCapsLogEventsPerRequest(): void
-    {
-        $transport = $this->initReporter(maxLogEvents: 2);
-
-        foreach (['One', 'Two', 'Three', 'Four'] as $message) {
-            WatchdogReporter::handleLog(Logger::ERR, $message);
-        }
-        WatchdogReporter::flushPendingLog();
-
-        $this->assertCount(2, $transport->events);
-    }
-
     public function testExceptionFlushesPendingLogAndSuppressesLaterLogs(): void
     {
         $transport = $this->initReporter();
@@ -106,6 +91,59 @@ final class WatchdogReporterTest extends TestCase
         $this->assertCount(2, $transport->events);
         $this->assertSame('Earlier error', $transport->events[0]->getMessage());
         $this->assertSame('exception_handler', $transport->events[1]->getTags()['source']);
+    }
+
+    public function testIgnoredExceptionFlushesPendingLogAndSuppressesLaterLogs(): void
+    {
+        $transport = $this->initReporter();
+
+        WatchdogReporter::handleLog(Logger::ERR, 'Earlier error');
+        WatchdogReporter::handleException(new SspError('WRONGUSERPASS'));
+        WatchdogReporter::handleLog(Logger::ERR, 'WRONGUSERPASS');
+        WatchdogReporter::flushPendingLog();
+
+        $this->assertSame(['Earlier error'], $this->messages($transport->events));
+    }
+
+    public function testLogEventThatFailsStillCountsAndLeavesItsBreadcrumb(): void
+    {
+        $transport = $this->initReporter(maxLogEvents: 1);
+        $hub = SentrySdk::getCurrentHub();
+        $client = $hub->getClient();
+        $this->assertNotNull($client);
+        $failing = $this->createMock(ClientInterface::class);
+        $failing->method('getOptions')->willReturn($client->getOptions());
+        $failing->expects($this->once())->method('captureMessage')->willThrowException(new RuntimeException('SDK'));
+
+        $hub->bindClient($failing);
+        WatchdogReporter::handleLog(Logger::ERR, 'First');
+        WatchdogReporter::handleLog(Logger::ERR, 'Second');
+        WatchdogReporter::flushPendingLog();
+        $hub->bindClient($client);
+        WatchdogReporter::handleException(new RuntimeException('Boom'));
+
+        $this->assertCount(1, $transport->events);
+        $this->assertSame(['First', 'Second'], $this->messages($transport->events[0]->getBreadcrumbs()));
+    }
+
+    public function testLinesLoggedWhileSendingAreIgnored(): void
+    {
+        $transport = $this->initReporter();
+        configureScope(static function (Scope $scope): void {
+            $scope->addEventProcessor(static function (Event $event): Event {
+                WatchdogReporter::handleLog(Logger::ERR, 'Logged while sending');
+                WatchdogReporter::handleLog(Logger::INFO, 'Breadcrumb while sending');
+
+                return $event;
+            });
+        });
+
+        WatchdogReporter::handleLog(Logger::ERR, 'Boom');
+        WatchdogReporter::handleException(new RuntimeException('Boom'));
+        WatchdogReporter::flushPendingLog();
+
+        $this->assertCount(2, $transport->events);
+        $this->assertSame(['Boom'], $this->messages($transport->events[1]->getBreadcrumbs()));
     }
 
     public function testRequestBodyKeepsOnlyAllowListedValues(): void
@@ -168,6 +206,16 @@ final class WatchdogReporterTest extends TestCase
 
         $this->assertTrue(WatchdogReporter::isEnabled());
         $this->assertNull(WatchdogReporter::getInitError());
+    }
+
+    /**
+     * @param array<Event|Breadcrumb> $items
+     *
+     * @return array<int, ?string>
+     */
+    private function messages(array $items): array
+    {
+        return array_map(static fn (Event|Breadcrumb $item): ?string => $item->getMessage(), $items);
     }
 
     /**
