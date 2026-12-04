@@ -355,8 +355,8 @@ final class WatchdogReporter
             if (isset($request['headers']) && is_array($request['headers'])) {
                 $request['headers'] = SamlErrorClassifier::scrubArray($request['headers']);
             }
-            if (isset($request['data']) && is_array($request['data'])) {
-                $request['data'] = SamlErrorClassifier::scrubArray($request['data']);
+            if (isset($request['data'])) {
+                $request['data'] = SamlErrorClassifier::scrubBody($request['data']);
             }
             if (isset($request['cookies'])) {
                 $request['cookies'] = [];

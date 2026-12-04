@@ -16,7 +16,9 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 - **Configurable SAML client-noise filter**:
   - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
 - **Privacy-first defaults**:
-  - `send_default_pii => false`, short HTTP timeouts (`2s` connect / `3s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLRequest`, `SAMLResponse`, etc.).
+  - `send_default_pii => false`, short HTTP timeouts (`2s` connect / `3s` total), and automatic scrubbing of sensitive keys (`password`, `token`, `cookie`, `authorization`, `SAMLResponse`, etc.).
+  - Request body: field names are sent, values only for `SAMLRequest`, `RelayState` and `username`.
+  - URL, query string and `INFO`/`NOTICE` log lines (as breadcrumbs) are sent as they are; they are already in your access and SimpleSAMLphp logs.
 - **Built-in Admin UI diagnostics**:
   - Adds a link under **Admin → Configuration** (`hook_configpage`) and a configuration status check (`hook_sanitycheck`).
   - Provides an admin-only diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to inspect active configuration (without exposing the DSN) and trigger test SAML errors, unhandled exceptions, error logs, or ignored errors.
