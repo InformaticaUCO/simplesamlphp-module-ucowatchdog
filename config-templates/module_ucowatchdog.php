@@ -23,9 +23,6 @@ $config = [
     // Optional release identifier (e.g. my-idp@1.2.3)
     'release' => getenv('SENTRY_RELEASE') ?: null,
 
-    // Performance tracing sample rate (0.0 disables tracing)
-    'traces_sample_rate' => (float) (getenv('SENTRY_TRACES_SAMPLE_RATE') ?: 0.0),
-
     // Keep PII disabled by default on an Identity Provider
     'send_default_pii' => false,
 

@@ -62,7 +62,6 @@ final class WatchdogConfig
         public readonly string $dsn = '',
         public readonly string $environment = 'production',
         public readonly ?string $release = null,
-        public readonly float $tracesSampleRate = 0.0,
         public readonly bool $sendDefaultPii = false,
         public readonly float $httpTimeout = 2.0,
         public readonly float $httpConnectTimeout = 1.0,
@@ -88,9 +87,6 @@ final class WatchdogConfig
         $release = isset($raw['release']) && is_string($raw['release']) && trim($raw['release']) !== ''
             ? trim($raw['release'])
             : null;
-        $tracesSampleRate = isset($raw['traces_sample_rate']) && is_numeric($raw['traces_sample_rate'])
-            ? (float) $raw['traces_sample_rate']
-            : 0.0;
         $sendDefaultPii = isset($raw['send_default_pii']) ? (bool) $raw['send_default_pii'] : false;
         $httpTimeout = isset($raw['http_timeout']) && is_numeric($raw['http_timeout'])
             ? (float) $raw['http_timeout']
@@ -134,7 +130,6 @@ final class WatchdogConfig
             dsn: $dsn,
             environment: $environment,
             release: $release,
-            tracesSampleRate: $tracesSampleRate,
             sendDefaultPii: $sendDefaultPii,
             httpTimeout: $httpTimeout,
             httpConnectTimeout: $httpConnectTimeout,

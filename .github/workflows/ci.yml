@@ -37,5 +37,13 @@ jobs:
         run: |
           find src hooks config-templates tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      - name: Run PHP_CodeSniffer
+        if: matrix.php == '8.3'
+        run: vendor/bin/phpcs
+
+      - name: Run PHPStan
+        if: matrix.php == '8.3'
+        run: vendor/bin/phpstan analyse --no-progress
+
       - name: Run PHPUnit
         run: vendor/bin/phpunit

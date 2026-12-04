@@ -51,10 +51,6 @@
                 <td>{% if status.release %}<code>{{ status.release }}</code>{% else %}<em>{{ 'not set'|trans }}</em>{% endif %}</td>
             </tr>
             <tr>
-                <th>{{ 'Traces sample rate'|trans }}</th>
-                <td><code>{{ status.traces_sample_rate }}</code></td>
-            </tr>
-            <tr>
                 <th>{{ 'Send default PII'|trans }}</th>
                 <td><code>{{ status.send_default_pii ? 'true' : 'false' }}</code></td>
             </tr>

@@ -186,6 +186,9 @@ final class WatchdogReporterTest extends TestCase
         });
     }
 
+    /**
+     * @return TransportInterface&object{events: Event[]}
+     */
     private function initReporter(int $maxLogEvents = 5): TransportInterface
     {
         $transport = new class () implements TransportInterface {

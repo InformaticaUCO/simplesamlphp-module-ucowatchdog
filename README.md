@@ -5,7 +5,7 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 ## Features
 
 - **SAML-aware exception capture (`hook_exception_handler`)**:
-  - Automatically tags events with `saml.error_code`, `saml.status`, `saml.sub_status`, `saml.sp_entity_id`, `saml.authsource`, and `track_id` (matching the tracking ID shown on SimpleSAMLphp's error page).
+  - Automatically tags events with `saml.error_code`, `saml.status`, `saml.sub_status`, `saml.sp_entity_id`, `saml.idp_entity_id`, `saml.authsource`, and `track_id` (matching the tracking ID shown on SimpleSAMLphp's error page).
 - **Logging handler decorator (`WatchdogLoggingHandler`)**:
   - Wraps your primary SimpleSAMLphp logging handler (`file`, `syslog`, `errorlog`, `stderr`, or custom) without altering local log files.
   - Records preceding log entries as breadcrumbs and forwards `ERR`/`CRIT`/`ALERT`/`EMERG` messages.
@@ -50,13 +50,21 @@ cp vendor/simplesamlphp/simplesamlphp/modules/ucowatchdog/config-templates/modul
 
 ### 1. Environment variables (standard)
 
-```dotenv
-SENTRY_DSN=https://<key>@glitchtip.example.org/<project_id>
-SENTRY_ENVIRONMENT=production
-SENTRY_RELEASE=my-idp@1.0.0
-SENTRY_TRACES_SAMPLE_RATE=0.0
+These must be real environment variables of the PHP process: SimpleSAMLphp does not load `.env` files.
+
+```bash
+export SENTRY_DSN='https://<key>@glitchtip.example.org/<project_id>'
+export SENTRY_ENVIRONMENT=production
+export SENTRY_RELEASE=my-idp@1.0.0
 # Optional comma-separated override of ignored SAML error codes:
-# SENTRY_IGNORED_ERROR_CODES=NOSTATE,NOTFOUND,NOTFOUNDREASON,METHODNOTALLOWED,USERABORTED,WRONGUSERPASS
+# export SENTRY_IGNORED_ERROR_CODES=NOSTATE,NOTFOUND,NOTFOUNDREASON,METHODNOTALLOWED,USERABORTED,WRONGUSERPASS
+```
+
+PHP-FPM clears the environment of its workers by default. Declare each variable in the pool configuration, or set `clear_env = no` to inherit them all:
+
+```ini
+env[SENTRY_DSN] = "https://<key>@glitchtip.example.org/<project_id>"
+env[SENTRY_ENVIRONMENT] = "production"
 ```
 
 When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module stays inactive with zero overhead.
@@ -94,6 +102,8 @@ When `SENTRY_DSN` (and `dsn` in `module_ucowatchdog.php`) is empty, the module s
 ```bash
 composer install
 vendor/bin/phpunit
+vendor/bin/phpcs
+vendor/bin/phpstan analyse
 ```
 
 ## License

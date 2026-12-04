@@ -112,9 +112,6 @@ msgstr "Se ha registrado un error de prueba con un «breadcrumb» previo. Deber�
 msgid "The request is not valid or the page has expired. Nothing was triggered; try again."
 msgstr "La petición no es válida o la página ha caducado. No se ha generado ningún evento; inténtelo de nuevo."
 
-msgid "Traces sample rate"
-msgstr "Tasa de muestreo de trazas"
-
 msgid "Trigger diagnostic events"
 msgstr "Generar eventos de prueba"
 
