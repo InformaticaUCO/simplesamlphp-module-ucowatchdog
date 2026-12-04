@@ -108,7 +108,7 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
    - A sanity check line showing whether Watchdog reporting is enabled.
    - A sanity check line showing the inner logging handler in use, or why it cannot be used.
    - A **Watchdog error reporting diagnostics** link under the configuration tools.
-3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings (or append `?format=json`) and trigger test events:
+3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings and trigger test events:
    - **SAML Error (`MetadataNotFound`)**: verifies SAML tags, `track_id`, and error page rendering.
    - **Unhandled PHP Exception**: verifies uncaught exception reporting with breadcrumbs.
    - **Logger Error**: verifies `WatchdogLoggingHandler` forwarding.

@@ -106,37 +106,45 @@ final class DiagnosticsControllerTest extends TestCase
         }
     }
 
-    public function testJsonStatusReportsFailedInit(): void
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function reportingStates(): array
     {
-        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn')));
-
-        $status = $this->jsonStatus();
-
-        $this->assertFalse($status['enabled']);
-        $this->assertStringContainsString('DSN must contain a scheme', $status['init_error']);
+        return [
+            'disabled' => ['', '<strong class="ucowatchdog-ko">Disabled</strong> (set <code>SENTRY_DSN</code>'],
+            'enabled' => [self::DSN, '<strong class="ucowatchdog-ok">Enabled</strong> (DSN configured and SDK loaded)'],
+            'failed, with the reason escaped' => [
+                'not-a-dsn',
+                '<strong class="ucowatchdog-ko">Initialization failed</strong>: The &quot;&lt;dsn&gt;&quot; DSN must',
+            ],
+        ];
     }
 
-    public function testJsonStatusHasNoInitErrorWhenDsnIsEmpty(): void
+    #[DataProvider('reportingStates')]
+    public function testShowsTheReportingState(string $dsn, string $expected): void
     {
-        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: '')));
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: $dsn)));
 
-        $status = $this->jsonStatus();
+        $this->assertStringContainsString($expected, $this->html($this->controller()->index(new Request())));
+    }
 
-        $this->assertFalse($status['enabled']);
-        $this->assertArrayHasKey('init_error', $status);
-        $this->assertNull($status['init_error']);
+    public function testFormatParameterIsIgnored(): void
+    {
+        $controller = $this->controller();
+
+        $this->assertSame(
+            $this->html($controller->index(new Request())),
+            $this->html($controller->index(new Request(['format' => 'json']))),
+        );
     }
 
     public function testShowsTheInnerHandlerInUseInsteadOfTheConfiguredOne(): void
     {
         $this->useReporter(new WatchdogReporter(new WatchdogConfig(innerLoggingHandler: 'syslog')));
 
-        $status = $this->jsonStatus();
         $html = $this->html($this->controller()->index(new Request()));
 
-        $this->assertSame(WatchdogLoggingHandler::class, $status['logging_handler']);
-        $this->assertSame(CustomLoggingHandler::class, $status['inner_logging_handler']);
-        $this->assertNull($status['inner_logging_handler_error']);
         $this->assertStringContainsString('<code>' . WatchdogLoggingHandler::class . '</code>', $html);
         $this->assertStringContainsString('<code>' . CustomLoggingHandler::class . '</code>', $html);
         $this->assertStringNotContainsString('Not usable', $html);
@@ -153,26 +161,18 @@ final class DiagnosticsControllerTest extends TestCase
             Logger::setLoggingHandler(new ErrorLogLoggingHandler($this->config));
         }
 
-        $status = $this->jsonStatus();
         $html = $this->html($this->controller()->index(new Request()));
 
-        $this->assertSame(ErrorLogLoggingHandler::class, $status['logging_handler']);
-        $this->assertNull($status['inner_logging_handler']);
-        $this->assertStringContainsString("'sylog'", $status['inner_logging_handler_error']);
         $this->assertStringContainsString('<code>' . ErrorLogLoggingHandler::class . '</code>', $html);
-        $this->assertMatchesRegularExpression('#Not usable</strong>: .*sylog#', $html);
+        $this->assertMatchesRegularExpression('#Not usable</strong>: .*&\#039;sylog&\#039;#', $html);
     }
 
     public function testShowsThatTheWatchdogHandlerIsNotInUse(): void
     {
         Logger::setLoggingHandler(new ErrorLogLoggingHandler($this->config));
 
-        $status = $this->jsonStatus();
         $html = $this->html($this->controller()->index(new Request()));
 
-        $this->assertSame(ErrorLogLoggingHandler::class, $status['logging_handler']);
-        $this->assertNull($status['inner_logging_handler']);
-        $this->assertNull($status['inner_logging_handler_error']);
         $this->assertStringContainsString('<code>' . ErrorLogLoggingHandler::class . '</code>', $html);
         $this->assertStringContainsString('Not in use</strong>', $html);
     }
@@ -273,8 +273,9 @@ final class DiagnosticsControllerTest extends TestCase
         $controller = $this->controller();
         $token = $this->tokenFrom($this->html($controller->index(new Request())));
 
-        $controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token]));
+        $html = $this->html($controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token])));
 
+        $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
         $this->assertFalse($this->reporter->isBreakerOpen());
     }
 
@@ -455,16 +456,6 @@ final class DiagnosticsControllerTest extends TestCase
         $this->assertTrue($this->reporter->isBreakerOpen());
 
         return $transport;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function jsonStatus(): array
-    {
-        $response = $this->controller()->index(new Request(['format' => 'json']));
-
-        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private static function moduleDir(): string

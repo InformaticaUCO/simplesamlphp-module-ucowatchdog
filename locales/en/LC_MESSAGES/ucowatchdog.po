@@ -142,9 +142,6 @@ msgstr "Unhandled PHP exception (<code>RuntimeException</code>)"
 msgid "Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page."
 msgstr "Use the actions below to verify that errors reach your GlitchTip or Sentry instance with the expected SAML tags and <code>track_id</code>. Exception tests display the standard SimpleSAMLphp error page."
 
-msgid "View status as JSON"
-msgstr "View status as JSON"
-
 msgid "Watchdog error reporting diagnostics"
 msgstr "Watchdog error reporting diagnostics"
 
