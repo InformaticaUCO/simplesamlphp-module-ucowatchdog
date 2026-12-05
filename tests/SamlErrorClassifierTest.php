@@ -6,7 +6,6 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 use SimpleSAML\Configuration;
@@ -26,25 +25,17 @@ use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Throwable;
 
-final class SamlErrorClassifierTest extends TestCase
+final class SamlErrorClassifierTest extends WatchdogTestCase
 {
     private const DSN = 'https://key@glitchtip.example.org/1';
 
-    /** @var array<string, mixed> */
-    private array $server;
-
     protected function setUp(): void
     {
+        parent::setUp();
+
         // NotFound builds the current URL from the SimpleSAMLphp configuration and the request.
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([]));
-        $this->server = $_SERVER;
         $_SERVER['REQUEST_URI'] = '/simplesaml/module.php/missing';
-    }
-
-    protected function tearDown(): void
-    {
-        $_SERVER = $this->server;
-        Configuration::clearInternalState();
     }
 
     /**

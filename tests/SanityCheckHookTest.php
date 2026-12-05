@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
-use PHPUnit\Framework\TestCase;
-use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -17,23 +15,17 @@ use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
 require_once __DIR__ . '/../hooks/hook_sanitycheck.php';
 
-final class SanityCheckHookTest extends TestCase
+final class SanityCheckHookTest extends WatchdogTestCase
 {
     private const DSN = 'https://public@glitchtip.example.org/1';
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         Watchdog::install(new WatchdogReporter(new WatchdogConfig()));
         $config = Configuration::loadFromArray([]);
         Logger::setLoggingHandler(new WatchdogLoggingHandler($config, new CustomLoggingHandler($config)));
-    }
-
-    protected function tearDown(): void
-    {
-        Watchdog::reset();
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
     }
 
     public function testEmptyDsnIsInfoNotError(): void

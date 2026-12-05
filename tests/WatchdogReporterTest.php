@@ -7,7 +7,6 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 use ErrorException;
 use Exception;
 use LogicException;
-use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 use Sentry\Breadcrumb;
@@ -29,7 +28,7 @@ use Throwable;
 use function Sentry\captureException;
 use function Sentry\configureScope;
 
-final class WatchdogReporterTest extends TestCase
+final class WatchdogReporterTest extends WatchdogTestCase
 {
     private const DSN = 'https://key@glitchtip.example.org/1';
 
@@ -37,6 +36,8 @@ final class WatchdogReporterTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         // The track ID lookup logs a session error when there is no SimpleSAMLphp config
         Logger::setLoggingHandler(new class () implements LoggingHandlerInterface {
             public function __construct(?Configuration $config = null)
@@ -51,13 +52,6 @@ final class WatchdogReporterTest extends TestCase
             {
             }
         });
-    }
-
-    protected function tearDown(): void
-    {
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
     }
 
     public function testErrorWithBacktraceBecomesASingleEvent(): void

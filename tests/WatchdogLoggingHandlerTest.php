@@ -6,8 +6,6 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
-use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -21,7 +19,7 @@ use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use stdClass;
 
-final class WatchdogLoggingHandlerTest extends TestCase
+final class WatchdogLoggingHandlerTest extends WatchdogTestCase
 {
     private const DSN = 'https://public@glitchtip.example.org/1';
 
@@ -31,6 +29,8 @@ final class WatchdogLoggingHandlerTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->logDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6)) . '/';
         mkdir($this->logDir);
         $this->errorLog = (string) ini_get('error_log');
@@ -38,11 +38,6 @@ final class WatchdogLoggingHandlerTest extends TestCase
 
     protected function tearDown(): void
     {
-        Watchdog::reset();
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
-        Configuration::clearInternalState();
         ini_set('error_log', $this->errorLog);
         array_map('unlink', glob($this->logDir . '*') ?: []);
         rmdir($this->logDir);
