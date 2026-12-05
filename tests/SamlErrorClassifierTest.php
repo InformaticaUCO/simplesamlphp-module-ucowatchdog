@@ -144,6 +144,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('METADATANOTFOUND', $ctx['tags']['saml.error_code']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['tags']['saml.sp_entity_id']);
         $this->assertSame('ab12cd34ef', $ctx['tags']['track_id']);
+        $this->assertIsArray($ctx['extra']['saml_parameters']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['extra']['saml_parameters']['%ENTITYID%']);
     }
 

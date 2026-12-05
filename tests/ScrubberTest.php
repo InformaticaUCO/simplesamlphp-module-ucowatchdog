@@ -268,7 +268,10 @@ final class ScrubberTest extends TestCase
         $event = Event::createEvent();
         $event->setContext('saml', ['saml_parameters' => $context]);
 
-        return Scrubber::scrubEvent($event)->getContexts()['saml']['saml_parameters'];
+        $scrubbed = Scrubber::scrubEvent($event)->getContexts()['saml']['saml_parameters'];
+        $this->assertIsArray($scrubbed);
+
+        return $scrubbed;
     }
 
 
