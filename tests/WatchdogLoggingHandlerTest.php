@@ -33,7 +33,7 @@ final class WatchdogLoggingHandlerTest extends TestCase
     {
         $this->logDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6)) . '/';
         mkdir($this->logDir);
-        $this->errorLog = (string) ini_set('error_log', $this->logDir . 'php.log');
+        $this->errorLog = (string) ini_get('error_log');
     }
 
     protected function tearDown(): void
@@ -248,6 +248,8 @@ final class WatchdogLoggingHandlerTest extends TestCase
         string $innerHandler,
         string $logFile = 'simplesamlphp.log',
     ): void {
+        // Not in setUp(): PHPUnit 12 points error_log at its own capture file while the test method runs
+        ini_set('error_log', $this->logDir . 'php.log');
         Configuration::setPreLoadedConfig($this->sspConfig($handler, $logFile), 'config.php');
         Configuration::setPreLoadedConfig(
             Configuration::loadFromArray(['inner_logging_handler' => $innerHandler]),
