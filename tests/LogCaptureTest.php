@@ -96,8 +96,10 @@ final class LogCaptureTest extends TestCase
         $capture->flush();
 
         $this->assertCount(2, $this->sink->calls);
-        $this->assertCount(100, $this->sink->calls[0][4]);
-        $this->assertSame('100 /a.php:3 (foo)', $this->sink->calls[0][4][99]);
+        $backtrace = $this->sink->calls[0][4];
+        $this->assertIsArray($backtrace);
+        $this->assertCount(100, $backtrace);
+        $this->assertSame('100 /a.php:3 (foo)', $backtrace[99]);
     }
 
 

@@ -126,7 +126,8 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
 composer install
 vendor/bin/phpunit
 vendor/bin/phpcs
-vendor/bin/phpstan analyse
+vendor/bin/phpstan analyse -c phpstan.neon
+vendor/bin/phpstan analyse -c phpstan-dev.neon
 ```
 
 ## License

@@ -132,10 +132,10 @@ final class WatchdogReporterTest extends WatchdogTestCase
         );
         $this->assertSame(['code' => 7], $cause->getMechanism()?->getData());
         $this->assertNull($cause->getStacktrace(), 'The trace of the wrapper is not where the cause was thrown');
-        $this->assertStringStartsWith(
-            __FILE__ . ':',
-            $transport->events[0]->getContexts()['cause']['backtrace'][0],
-        );
+        $backtrace = $transport->events[0]->getContexts()['cause']['backtrace'];
+        $this->assertIsArray($backtrace);
+        $this->assertIsString($backtrace[0]);
+        $this->assertStringStartsWith(__FILE__ . ':', $backtrace[0]);
     }
 
 
