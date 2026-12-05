@@ -21,7 +21,7 @@ cp vendor/simplesamlphp/simplesamlphp/modules/ucowatchdog/config-templates/modul
 
 ## Documentation
 
-Features, configuration, diagnostics and upgrade notes: see [docs/ucowatchdog.md](docs/ucowatchdog.md).
+Features, configuration and diagnostics: see [docs/ucowatchdog.md](docs/ucowatchdog.md).
 
 ## Development & Testing
 

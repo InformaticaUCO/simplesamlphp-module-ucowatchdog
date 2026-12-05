@@ -97,8 +97,3 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
    - **Unhandled PHP Exception**: verifies uncaught exception reporting with breadcrumbs.
    - **Logger Error**: verifies `WatchdogLoggingHandler` forwarding.
    - **Ignored Client Error (`NoState`)**: verifies the noise filter suppresses client noise.
-
-## Upgrading
-
-- `breaker_ttl` and `breaker_dir` are no longer read and can be removed from `module_ucowatchdog.php`.
-- Leftover `ucowatchdog-breaker-*` files in SimpleSAMLphp's cache directory are no longer used and can be deleted.
