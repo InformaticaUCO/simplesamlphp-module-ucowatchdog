@@ -33,6 +33,24 @@ vendor/bin/phpstan analyse -c phpstan.neon
 vendor/bin/phpstan analyse -c phpstan-dev.neon
 ```
 
+### Sandbox
+
+To see the module at work, start a SimpleSAMLphp with it enabled
+([simplesamlphp-sandbox](https://github.com/InformaticaUCO/simplesamlphp-sandbox)) and
+[Spotlight](https://spotlightjs.com/) to receive its events:
+
+```bash
+composer install
+docker compose up -d --wait
+```
+
+Log in at <http://localhost:8080/simplesaml/module.php/ucowatchdog/diagnostics> as `admin` / `admin`, fire a
+diagnostic and look for the event at <http://localhost:8969/>.
+
+From another machine, start it with `SSP_BASEURL=http://<host>:8080` and tunnel Spotlight, whose UI only talks to
+`localhost:8969`: `ssh -L 8969:localhost:8969 <host>`. `tests/e2e/sandbox.sh` fires them all and checks what
+arrives; CI runs it.
+
 ## License
 
 EUPL-1.2 — see [LICENSE](LICENSE).
