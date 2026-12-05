@@ -12,28 +12,26 @@ use Sentry\Options;
 use Throwable;
 
 /**
- * Gates every SDK send (including the ones the SDK makes on its own) behind
- * the circuit breaker and trips it on real transport failures only.
+ * Stops every later SDK send of the request, including the ones the SDK makes
+ * on its own, after the first one that fails.
  */
-final class BreakerHttpClient implements HttpClientInterface
+final class StopOnFailureHttpClient implements HttpClientInterface
 {
-    // Covers the rest of the request when the marker cannot be written
     private bool $failed = false;
 
     /**
-     * @param ?Closure(FailureOutcome): void $onFailure
+     * @param Closure(string): void $warn
      */
     public function __construct(
         private readonly HttpClientInterface $inner,
-        private readonly CircuitBreaker $breaker,
-        private readonly ?Closure $onFailure = null,
+        private readonly Closure $warn,
     ) {
     }
 
     public function sendRequest(Request $request, Options $options): Response
     {
-        if ($this->failed || !$this->breaker->allowsSend()) {
-            return new Response(0, [], 'ucowatchdog circuit breaker is open');
+        if ($this->failed) {
+            return new Response(0, [], 'ucowatchdog: an earlier send in this request failed');
         }
 
         try {
@@ -46,8 +44,6 @@ final class BreakerHttpClient implements HttpClientInterface
 
         if ($response->getStatusCode() === 0 || $response->getStatusCode() >= 500) {
             $this->fail();
-        } else {
-            $this->breaker->reset();
         }
 
         return $response;
@@ -56,9 +52,10 @@ final class BreakerHttpClient implements HttpClientInterface
     private function fail(): void
     {
         $this->failed = true;
-        $outcome = $this->breaker->recordFailure();
-        if ($outcome !== null && $this->onFailure !== null) {
-            ($this->onFailure)($outcome);
+        try {
+            ($this->warn)('ucowatchdog: collector unreachable, nothing else is sent in this request');
+        } catch (Throwable) {
+            // Never let the warning break the request
         }
     }
 }

@@ -41,7 +41,6 @@ Watchdog::install(new WatchdogReporter(
     new WatchdogConfig(
         dsn: 'https://key@glitchtip.example.org/1',
         innerLoggingHandler: CustomLoggingHandler::class,
-        breakerTtl: 0,
     ),
     new RecordingTransport(static function (Event $event): void {
         echo json_encode([

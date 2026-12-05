@@ -8,7 +8,6 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
-use RuntimeException;
 use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
@@ -23,13 +22,8 @@ final class WatchdogStatusTest extends TestCase
 {
     private const DSN = 'https://public@glitchtip.example.org/1';
 
-    private string $breakerDir;
-
     protected function setUp(): void
     {
-        $this->breakerDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
-        mkdir($this->breakerDir);
-
         Logger::setLogLevel(Logger::INFO);
         $config = Configuration::loadFromArray([]);
         $this->useReporter(new WatchdogConfig());
@@ -44,9 +38,6 @@ final class WatchdogStatusTest extends TestCase
         Logger::setLoggingHandler(null);
         Logger::setLogLevel(Logger::INFO);
         Configuration::clearInternalState();
-        chmod($this->breakerDir, 0755);
-        array_map('unlink', glob($this->breakerDir . '/*') ?: []);
-        rmdir($this->breakerDir);
     }
 
     public function testReportingIsDisabledWithAnEmptyDsn(): void
@@ -72,90 +63,6 @@ final class WatchdogStatusTest extends TestCase
         $this->assertSame(WatchdogStatus::REPORTING_FAILED, $status->reporting);
         $this->assertStringContainsString('DSN must contain a scheme', (string) $status->reportingError);
         $this->assertStringNotContainsString('not-a-dsn', (string) $status->reportingError);
-    }
-
-    public function testBreakerIsClosedUntilASendFails(): void
-    {
-        $reporter = $this->useReporter(
-            new WatchdogConfig(dsn: self::DSN, breakerTtl: 45, breakerDir: $this->breakerDir),
-            (new FakeHttpClient())->unreachable(),
-        );
-
-        $before = WatchdogStatus::read($reporter);
-        $reporter->handleException(new RuntimeException('collector down'));
-        $after = WatchdogStatus::read($reporter);
-
-        $this->assertFalse($before->breakerOpen);
-        $this->assertTrue($after->breakerOpen);
-        $this->assertSame(45, $after->breakerTtl);
-    }
-
-    /**
-     * @return array<string, array{string, int, ?string, bool}>
-     */
-    public static function breakerDirectories(): array
-    {
-        return [
-            'usable' => [self::DSN, 60, '', false],
-            'missing' => [self::DSN, 60, '/missing', true],
-            'none' => [self::DSN, 60, null, true],
-            'missing, without a TTL' => [self::DSN, 0, '/missing', false],
-            'none, without a TTL' => [self::DSN, 0, null, false],
-            'missing, reporting disabled' => ['', 60, '/missing', false],
-            'missing, reporting failed' => ['not-a-dsn', 60, '/missing', false],
-        ];
-    }
-
-    #[DataProvider('breakerDirectories')]
-    public function testTellsWhenThePauseCannotBeShared(string $dsn, int $ttl, ?string $path, bool $expected): void
-    {
-        $dir = $path === null ? null : $this->breakerDir . $path;
-
-        $status = WatchdogStatus::read(
-            $this->useReporter(new WatchdogConfig(dsn: $dsn, breakerTtl: $ttl, breakerDir: $dir)),
-        );
-
-        $this->assertSame($expected, $status->breakerNotShared);
-        $this->assertSame($dir, $status->breakerDir);
-        $this->assertSame([], glob($this->breakerDir . '/*'));
-    }
-
-    public function testTellsWhenTheMarkerCannotBeDeleted(): void
-    {
-        $reporter = $this->useReporter(
-            new WatchdogConfig(dsn: self::DSN, breakerDir: $this->breakerDir),
-            (new FakeHttpClient())->unreachable(),
-        );
-        $reporter->handleException(new RuntimeException('collector down'));
-        $this->assertFalse(WatchdogStatus::read($reporter)->breakerNotShared);
-
-        chmod($this->breakerDir, 0555);
-        if (is_writable($this->breakerDir)) {
-            $this->markTestSkipped('Directory permissions do not apply to root');
-        }
-
-        $this->assertTrue(WatchdogStatus::read($reporter)->breakerNotShared);
-    }
-
-    public function testBreakerOpenedByTheLineThatCreatesTheHandlerIsReported(): void
-    {
-        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
-            'logging.handler' => WatchdogLoggingHandler::class,
-            'logging.level' => Logger::DEBUG,
-        ], '[ARRAY]', 'simplesaml'), 'config.php');
-        Logger::setLoggingHandler(null);
-        $reporter = $this->useReporter(
-            new WatchdogConfig(
-                dsn: self::DSN,
-                innerLoggingHandler: CustomLoggingHandler::class,
-                breakerDir: $this->breakerDir,
-            ),
-            (new FakeHttpClient())->unreachable(),
-        );
-        $reporter->handleLog(Logger::ERR, 'held until the next line');
-        $this->assertFalse($reporter->isBreakerOpen());
-
-        $this->assertTrue(WatchdogStatus::read($reporter)->breakerOpen);
     }
 
     public function testInnerHandlerInUseIsTheRealOneNotTheConfiguredOne(): void
@@ -258,9 +165,9 @@ final class WatchdogStatusTest extends TestCase
         $this->assertSame($expected, WatchdogStatus::read(Watchdog::reporter(), $config)->errorReportingFormEnabled);
     }
 
-    private function useReporter(WatchdogConfig $config, ?FakeHttpClient $httpClient = null): WatchdogReporter
+    private function useReporter(WatchdogConfig $config): WatchdogReporter
     {
-        $reporter = new WatchdogReporter($config, httpClient: $httpClient);
+        $reporter = new WatchdogReporter($config);
         // The logging handler takes it from the holder
         Watchdog::install($reporter);
 

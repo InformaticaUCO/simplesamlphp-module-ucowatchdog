@@ -45,14 +45,6 @@ $config = [
     // the worker sending (and the user waiting, outside PHP-FPM/LiteSpeed).
     'max_log_events_per_request' => 5,
 
-    // Seconds without sending after a failed send (network error, timeout or 5xx),
-    // shared by all requests. 0 limits the pause to the failing request.
-    'breaker_ttl' => 60,
-
-    // Directory for the breaker marker file (null = SimpleSAMLphp 'cachedir').
-    // If it is not writable the pause only covers the failing request.
-    'breaker_dir' => null,
-
     // SimpleSAMLphp error codes treated as client noise (not sent).
     // Remove a code to report that error.
     'ignored_error_codes' => $ignoredErrorCodes,

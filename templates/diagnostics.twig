@@ -9,7 +9,7 @@
     <h2>{{ pagetitle }}</h2>
 
     {% if flash is not null %}
-        <div class="message-box {{ flash.type }}">{{ flash.message|trans(flash.params ?? {}) }}</div>
+        <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
     {% endif %}
 
     <h3>{{ 'Current configuration status'|trans }}</h3>
@@ -24,30 +24,6 @@
                         <strong class="ucowatchdog-ok">{{ 'Enabled'|trans }}</strong> {{ '(DSN configured and SDK loaded)'|trans }}
                     {% else %}
                         <strong class="ucowatchdog-ko">{{ 'Disabled'|trans }}</strong> {{ '(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)'|trans|raw }}
-                    {% endif %}
-                </td>
-            </tr>
-            <tr>
-                <th>{{ 'Circuit breaker'|trans }}</th>
-                <td>
-                    {% if status.breakerOpen %}
-                        <strong class="ucowatchdog-ko">{{ 'Open'|trans }}</strong> {{ '(collector unreachable; sending paused for up to %ttl% s)'|trans({'%ttl%': status.breakerTtl}) }}
-                        <form method="post" action="{{ triggerUrl }}" class="ucowatchdog-inline-form">
-                            <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
-                            <input type="hidden" name="type" value="reset">
-                            <button type="submit" class="pure-button">{{ 'Reset'|trans }}</button>
-                        </form>
-                    {% elseif not status.breakerNotShared %}
-                        <strong class="ucowatchdog-ok">{{ 'Closed'|trans }}</strong>
-                    {% endif %}
-                    {% if status.breakerNotShared %}
-                        <div>
-                            <strong class="ucowatchdog-ko">{{ 'Pause not working properly'|trans }}</strong>
-                            {%- if status.breakerDir is null %} {{ '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)'|trans|raw }}
-                            {%- else %} {{ '(the directory %dir%, or the marker file in it, is not writable; after a failed send, other requests may keep trying, or the pause may not end when the collector recovers)'|trans({'%dir%': status.breakerDir}) }}
-                            {%- endif %}
-
-                        </div>
                     {% endif %}
                 </td>
             </tr>

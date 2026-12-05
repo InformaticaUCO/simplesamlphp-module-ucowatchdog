@@ -38,8 +38,6 @@ final class DiagnosticsControllerTest extends TestCase
 
     private string $defaultLocale;
 
-    private ?string $breakerDir = null;
-
     private WatchdogReporter $reporter;
 
     /**
@@ -98,13 +96,6 @@ final class DiagnosticsControllerTest extends TestCase
         unset($_SERVER['REQUEST_URI']);
         Configuration::clearInternalState();
         Locale::setDefault($this->defaultLocale);
-
-        if ($this->breakerDir !== null) {
-            chmod($this->breakerDir, 0755);
-            array_map('unlink', glob($this->breakerDir . '/*') ?: []);
-            rmdir($this->breakerDir);
-            $this->breakerDir = null;
-        }
     }
 
     /**
@@ -180,12 +171,12 @@ final class DiagnosticsControllerTest extends TestCase
 
     public function testEveryFormCarriesTheSessionToken(): void
     {
-        $this->initReporter(breakerOpen: true);
+        $this->initReporter();
 
         $html = $this->html($this->controller()->index(new Request()));
 
-        $this->assertSame(5, substr_count($html, '<form method="post"'));
-        $this->assertSame(5, substr_count($html, 'name="csrf_token" value="' . $this->tokenFrom($html) . '"'));
+        $this->assertSame(4, substr_count($html, '<form method="post"'));
+        $this->assertSame(4, substr_count($html, 'name="csrf_token" value="' . $this->tokenFrom($html) . '"'));
     }
 
     public function testTokenIsStableWithinASessionAndUnpredictable(): void
@@ -224,7 +215,7 @@ final class DiagnosticsControllerTest extends TestCase
         $controller = $this->controller();
         $controller->index(new Request());
 
-        foreach (['log', 'exception', 'saml', 'ignored', 'reset'] as $type) {
+        foreach (['log', 'exception', 'saml', 'ignored'] as $type) {
             $response = $controller->trigger($this->post(['type' => $type] + $token));
 
             $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode(), $type);
@@ -233,15 +224,6 @@ final class DiagnosticsControllerTest extends TestCase
 
         $this->reporter->finishRequest();
         $this->assertSame([], $transport->events);
-    }
-
-    public function testResetWithoutValidTokenLeavesTheBreakerOpen(): void
-    {
-        $this->initReporter(breakerOpen: true);
-
-        $this->controller()->trigger($this->post(['type' => 'reset']));
-
-        $this->assertTrue($this->reporter->isBreakerOpen());
     }
 
     public function testTriggerWithValidTokenSendsTheLogEvent(): void
@@ -268,152 +250,33 @@ final class DiagnosticsControllerTest extends TestCase
         $controller->trigger($this->post(['type' => 'exception', 'csrf_token' => $token]));
     }
 
-    public function testResetWithValidTokenClosesTheBreaker(): void
-    {
-        $this->initReporter(breakerOpen: true);
-        $controller = $this->controller();
-        $token = $this->tokenFrom($this->html($controller->index(new Request())));
-
-        $html = $this->html($controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token])));
-
-        $this->assertStringContainsString(
-            '<div class="message-box success">Circuit breaker reset. The next event will be sent.</div>',
-            $html,
-        );
-        $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
-        $this->assertFalse($this->reporter->isBreakerOpen());
-    }
-
     /**
-     * @return array<string, array{string, string, string}>
+     * @return array<string, array{string}>
      */
-    public static function failedResetMessages(): array
+    public static function languages(): array
     {
-        return [
-            'English' => [
-                'en',
-                'The circuit breaker could not be reset: the marker file in %s cannot be deleted.',
-                'Pause not working properly',
-            ],
-            'Spanish' => [
-                'es',
-                'No se ha podido restablecer el «circuit breaker»: no se puede borrar el fichero de estado de %s.',
-                'La pausa no funciona correctamente',
-            ],
-        ];
+        return ['English' => ['en'], 'Spanish' => ['es']];
     }
 
-    #[DataProvider('failedResetMessages')]
-    public function testResetThatCannotDeleteTheMarkerIsAnError(string $language, string $message, string $row): void
+    #[DataProvider('languages')]
+    public function testShowsNoStateForFailedSends(string $language): void
     {
         $this->useLanguage($language);
-        $this->initReporter(breakerOpen: true, dirSuffix: '<b>');
-        chmod((string) $this->breakerDir, 0555);
-        if (is_writable((string) $this->breakerDir)) {
-            $this->markTestSkipped('Directory permissions do not apply to root');
-        }
-        $controller = $this->controller();
-        $token = $this->tokenFrom($this->html($controller->index(new Request())));
-
-        $html = $this->html($controller->trigger($this->post(['type' => 'reset', 'csrf_token' => $token])));
-
-        $this->assertStringContainsString(
-            '<div class="message-box error">'
-                . sprintf($message, htmlspecialchars((string) $this->breakerDir)) . '</div>',
-            $html,
-        );
-        $this->assertStringNotContainsString('message-box success', $html);
-        $this->assertStringContainsString($row, $html);
-        $this->assertStringContainsString('value="reset"', $html);
-    }
-
-    /**
-     * @return array<string, array{string, ?string, string}>
-     */
-    public static function unusableBreakerDirectories(): array
-    {
-        return [
-            'escaped directory' => [
-                'en',
-                __FILE__ . '/<b>cache</b>',
-                'Pause not working properly</strong> (the directory '
-                    . __FILE__ . '/&lt;b&gt;cache&lt;/b&gt;, or the marker file in it, is not writable;',
-            ],
-            'none' => [
-                'en',
-                null,
-                'Pause not working properly</strong> '
-                    . '(neither <code>breaker_dir</code> nor <code>cachedir</code> is set;',
-            ],
-            'directory, in Spanish' => [
-                'es',
-                __FILE__ . '/cache',
-                'La pausa no funciona correctamente</strong> (no se puede escribir en el directorio '
-                    . __FILE__ . '/cache o en su fichero de estado;',
-            ],
-            'none, in Spanish' => [
-                'es',
-                null,
-                'La pausa no funciona correctamente</strong> '
-                    . '(no se ha definido ni <code>breaker_dir</code> ni <code>cachedir</code>;',
-            ],
-        ];
-    }
-
-    #[DataProvider('unusableBreakerDirectories')]
-    public function testShowsThatThePauseCannotBeShared(string $language, ?string $dir, string $expected): void
-    {
-        $this->useLanguage($language);
-        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN, breakerDir: $dir)));
-
-        $html = $this->html($this->controller()->index(new Request()));
-
-        $this->assertStringContainsString('<strong class="ucowatchdog-ko">' . $expected, $html);
-        $this->assertStringNotContainsString('>Closed<', $html);
-        $this->assertStringNotContainsString('>Cerrado<', $html);
-    }
-
-    public function testOpenBreakerWhoseMarkerCannotBeWrittenKeepsTheResetButton(): void
-    {
-        if (!is_file('/etc/passwd') || is_writable('/etc/passwd')) {
-            $this->markTestSkipped('Needs a file that this user cannot touch');
-        }
-        $this->initReporter(breakerOpen: true);
-        $marker = (glob($this->breakerDir . '/*') ?: [])[0];
-        unlink($marker);
-        symlink('/etc/passwd', $marker);
         $this->useReporter(new WatchdogReporter(
-            new WatchdogConfig(dsn: self::DSN, breakerTtl: PHP_INT_MAX, breakerDir: $this->breakerDir),
+            new WatchdogConfig(dsn: self::DSN),
+            httpClient: (new FakeHttpClient())->unreachable(),
         ));
+        $this->reporter->handleException(new RuntimeException('collector down'));
 
         $html = $this->html($this->controller()->index(new Request()));
 
-        $this->assertStringContainsString('>Open</strong>', $html);
-        $this->assertStringContainsString('value="reset"', $html);
-        $this->assertStringContainsString('Pause not working properly', $html);
-    }
-
-    public function testShowsNothingNewWhenThePauseCanBeSharedOrIsNotMeantToBe(): void
-    {
-        $configs = [
-            new WatchdogConfig(dsn: self::DSN, breakerDir: sys_get_temp_dir()),
-            new WatchdogConfig(dsn: self::DSN, breakerTtl: 0),
-            new WatchdogConfig(),
-            new WatchdogConfig(dsn: 'not-a-dsn'),
-        ];
-
-        foreach ($configs as $config) {
-            $this->useReporter(new WatchdogReporter($config));
-            $html = $this->html($this->controller()->index(new Request()));
-
-            $this->assertStringContainsString('<strong class="ucowatchdog-ok">Closed</strong>', $html);
-            $this->assertStringNotContainsString('Pause not working properly', $html);
-        }
+        $this->assertDoesNotMatchRegularExpression('/circuit|pause|pausa/i', $html);
+        $this->assertStringNotContainsString('value="reset"', $html);
     }
 
     public function testPageHasNoInlineStylesOrScripts(): void
     {
-        $this->initReporter(breakerOpen: true);
+        $this->initReporter();
         $controller = $this->controller();
 
         $pages = [
@@ -441,7 +304,7 @@ final class DiagnosticsControllerTest extends TestCase
     public function testPageIsRenderedInSpanish(): void
     {
         $this->useLanguage('es');
-        $this->initReporter(breakerOpen: true);
+        $this->initReporter();
         $controller = $this->controller();
 
         $html = $this->html($controller->index(new Request()));
@@ -452,8 +315,6 @@ final class DiagnosticsControllerTest extends TestCase
 
         $this->assertStringContainsString('<title>Diagnóstico del envío de errores de Watchdog</title>', $html);
         $this->assertStringContainsString('<h2>Diagnóstico del envío de errores de Watchdog</h2>', $html);
-        $this->assertStringContainsString('envío en pausa durante 60 s como máximo', $html);
-        $this->assertStringContainsString('Restablecer', $html);
         $this->assertStringContainsString('<code>saml.sp_entity_id</code> y <code>track_id</code>', $html);
         $this->assertStringNotContainsString('&lt;', $html);
         $this->assertStringContainsString('La petición no es válida', $rejected);
@@ -568,24 +429,10 @@ final class DiagnosticsControllerTest extends TestCase
         Watchdog::install($reporter);
     }
 
-    private function initReporter(bool $breakerOpen = false, string $dirSuffix = ''): RecordingTransport
+    private function initReporter(): RecordingTransport
     {
         $transport = new RecordingTransport();
-
-        if (!$breakerOpen) {
-            $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), $transport));
-
-            return $transport;
-        }
-
-        $this->breakerDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6)) . $dirSuffix;
-        mkdir($this->breakerDir);
-        $this->useReporter(new WatchdogReporter(
-            new WatchdogConfig(dsn: self::DSN, breakerTtl: 60, breakerDir: $this->breakerDir),
-            httpClient: (new FakeHttpClient())->unreachable(),
-        ));
-        $this->reporter->handleException(new RuntimeException('collector down'));
-        $this->assertTrue($this->reporter->isBreakerOpen());
+        $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), $transport));
 
         return $transport;
     }

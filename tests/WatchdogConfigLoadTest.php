@@ -30,10 +30,6 @@ final class WatchdogConfigLoadTest extends TestCase
         $this->configDir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
         mkdir($this->configDir);
         Configuration::setConfigDir($this->configDir);
-        Configuration::setPreLoadedConfig(
-            Configuration::loadFromArray(['cachedir' => '/var/cache/simplesamlphp'], '[ARRAY]', 'simplesaml'),
-            'config.php',
-        );
     }
 
     protected function tearDown(): void
@@ -89,10 +85,7 @@ final class WatchdogConfigLoadTest extends TestCase
             "<?php\n\nthrow new RuntimeException('broken configuration file');\n",
         );
 
-        $config = WatchdogConfig::load();
-
-        $this->assertSame(self::DSN, $config->dsn);
-        $this->assertSame('/var/cache/simplesamlphp', $config->breakerDir);
+        $this->assertSame(self::DSN, WatchdogConfig::load()->dsn);
     }
 
     public function testTheConfigFileWinsOverTheEnvironment(): void
@@ -107,36 +100,11 @@ final class WatchdogConfigLoadTest extends TestCase
         $this->assertSame('development', $config->environment);
     }
 
-    public function testBreakerDirectoryDefaultsToTheCacheDirectory(): void
+    public function testOptionsNoLongerReadStillLoad(): void
     {
-        $fromEnvironment = WatchdogConfig::load();
-        $this->useModuleConfig(['dsn' => self::DSN]);
-        $fromFile = WatchdogConfig::load();
+        $this->useModuleConfig(['dsn' => self::DSN, 'breaker_ttl' => 60, 'breaker_dir' => '/var/cache/idp']);
 
-        $this->assertSame('/var/cache/simplesamlphp', $fromEnvironment->breakerDir);
-        $this->assertSame('/var/cache/simplesamlphp', $fromFile->breakerDir);
-    }
-
-    public function testExplicitBreakerDirectoryWins(): void
-    {
-        $this->useModuleConfig(['dsn' => self::DSN, 'breaker_dir' => '/var/cache/idp']);
-
-        $this->assertSame('/var/cache/idp', WatchdogConfig::load()->breakerDir);
-    }
-
-    public function testBreakerDirectoryHasNoDefaultWithoutATtl(): void
-    {
-        $this->useModuleConfig(['dsn' => self::DSN, 'breaker_ttl' => 0]);
-
-        $this->assertNull(WatchdogConfig::load()->breakerDir);
-    }
-
-    public function testBreakerDirectoryStaysUnsetWithoutSimpleSamlphpConfiguration(): void
-    {
-        Configuration::clearInternalState();
-        Configuration::setConfigDir($this->configDir);
-
-        $this->assertNull(WatchdogConfig::load()->breakerDir);
+        $this->assertSame(self::DSN, WatchdogConfig::load()->dsn);
     }
 
     /**
