@@ -6,6 +6,7 @@
 
     <file>config-templates</file>
     <file>hooks</file>
+    <file>sandbox</file>
     <file>src</file>
     <file>tests</file>
 
@@ -15,5 +16,6 @@
     <!-- SimpleSAMLphp includes config files with require: like its own templates, they declare no strict types -->
     <rule ref="Generic.PHP.RequireStrictTypes">
         <exclude-pattern>config-templates/*</exclude-pattern>
+        <exclude-pattern>sandbox/*</exclude-pattern>
     </rule>
 </ruleset>

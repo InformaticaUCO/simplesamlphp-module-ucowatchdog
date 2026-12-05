@@ -1,0 +1,25 @@
+---
+# SimpleSAMLphp sandbox with this module, at http://localhost:8080/simplesaml/
+# Events show up in Spotlight, at http://localhost:8969/
+services:
+  sandbox:
+    image: ghcr.io/informaticauco/simplesamlphp-sandbox:php8.4
+    ports:
+      - '8080:80'
+    environment:
+      SSP_MODULES: ucowatchdog
+      # Where the browser reaches the sandbox, e.g. SSP_BASEURL=http://myhost:8080 docker compose up
+      SSP_BASEURL: ${SSP_BASEURL:-http://localhost:8080}
+      SENTRY_DSN: http://sandbox@spotlight:8969/1
+    volumes:
+      # Not read-only: Docker must create the mount point of the next line under vendor/.
+      - .:/app
+      - .:/app/vendor/simplesamlphp/simplesamlphp/modules/ucowatchdog:ro
+      - ./sandbox:/overrides:ro
+    depends_on:
+      - spotlight
+
+  spotlight:
+    image: ghcr.io/getsentry/spotlight:4.12.2
+    ports:
+      - '8969:8969'
