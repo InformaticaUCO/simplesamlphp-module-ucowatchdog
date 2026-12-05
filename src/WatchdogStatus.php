@@ -12,13 +12,18 @@ use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
  */
 final class WatchdogStatus
 {
-    public const REPORTING_DISABLED = 'disabled';
-    public const REPORTING_ENABLED = 'enabled';
-    public const REPORTING_FAILED = 'failed';
+    public const string REPORTING_DISABLED = 'disabled';
 
-    public const LOGGING_IN_USE = 'in_use';
-    public const LOGGING_REJECTED = 'rejected';
-    public const LOGGING_NOT_IN_USE = 'not_in_use';
+    public const string REPORTING_ENABLED = 'enabled';
+
+    public const string REPORTING_FAILED = 'failed';
+
+    public const string LOGGING_IN_USE = 'in_use';
+
+    public const string LOGGING_REJECTED = 'rejected';
+
+    public const string LOGGING_NOT_IN_USE = 'not_in_use';
+
 
     /**
      * @param self::REPORTING_* $reporting
@@ -44,6 +49,7 @@ final class WatchdogStatus
         public readonly ?bool $errorReportingFormEnabled,
     ) {
     }
+
 
     /**
      * Logs a debug line if SimpleSAMLphp has no logging handler yet, to make it create one.

@@ -27,15 +27,23 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class DiagnosticsController
 {
-    private const CSRF_FIELD = 'csrf_token';
-    private const CSRF_DATA_TYPE = 'ucowatchdog:csrf';
-    private const CSRF_DATA_ID = 'diagnostics';
+    private const string CSRF_FIELD = 'csrf_token';
+
+    private const string CSRF_DATA_TYPE = 'ucowatchdog:csrf';
+
+    private const string CSRF_DATA_ID = 'diagnostics';
+
 
     private Configuration $config;
+
     private Utils\Auth $authUtils;
+
     private Menu $menu;
+
     private Session $session;
+
     private WatchdogReporter $reporter;
+
 
     public function __construct(
         ?Configuration $config = null,
@@ -51,12 +59,14 @@ final class DiagnosticsController
         $this->reporter = $reporter ?? Watchdog::reporter();
     }
 
+
     public function index(Request $request): Response
     {
         $this->authUtils->requireAdmin();
 
         return $this->renderDiagnosticsTemplate();
     }
+
 
     public function trigger(Request $request): Response
     {
@@ -103,6 +113,7 @@ final class DiagnosticsController
         throw new MetadataNotFound('https://example.org/sp/watchdog-test');
     }
 
+
     /**
      * @param array{type: 'success'|'error', message: string}|null $flash
      */
@@ -123,6 +134,7 @@ final class DiagnosticsController
         return $this->menu->insert($t);
     }
 
+
     private function csrfToken(): string
     {
         $token = $this->session->getData(self::CSRF_DATA_TYPE, self::CSRF_DATA_ID);
@@ -138,6 +150,7 @@ final class DiagnosticsController
 
         return $token;
     }
+
 
     private function isCsrfTokenValid(Request $request): bool
     {

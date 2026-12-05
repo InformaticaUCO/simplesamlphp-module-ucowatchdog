@@ -12,10 +12,9 @@ use Sentry\Stacktrace;
  */
 final class Scrubber
 {
-    private const REDACTED = '[Filtered]';
+    private const string REDACTED = '[Filtered]';
 
-    /** @var string[] */
-    private const SENSITIVE_KEYS = [
+    private const array SENSITIVE_KEYS = [
         'password',
         'passwd',
         'pass',
@@ -34,14 +33,13 @@ final class Scrubber
 
     /**
      * Request body fields whose value is sent; any other value may be a credential.
-     *
-     * @var string[]
      */
-    private const BODY_ALLOWED_KEYS = [
+    private const array BODY_ALLOWED_KEYS = [
         'samlrequest',
         'relaystate',
         'username',
     ];
+
 
     public static function scrubEvent(Event $event): Event
     {
@@ -72,6 +70,7 @@ final class Scrubber
         return $event;
     }
 
+
     /**
      * Function arguments, present when zend.exception_ignore_args is off: any of them may be a credential.
      */
@@ -81,6 +80,7 @@ final class Scrubber
             $frame->setVars([]);
         }
     }
+
 
     /**
      * SimpleSAML\Error\Error puts its parameters in the message as JSON.
@@ -97,6 +97,7 @@ final class Scrubber
         // Unchanged messages are not encoded again, to keep their grouping
         return $scrubbed === $data ? $message : (json_encode($scrubbed) ?: self::REDACTED);
     }
+
 
     /**
      * Scrub sensitive values recursively from an associative array.
@@ -123,6 +124,7 @@ final class Scrubber
         return $result;
     }
 
+
     /**
      * Keep the field names of a request body and only the values of allow-listed fields.
      *
@@ -143,6 +145,7 @@ final class Scrubber
 
         return $result;
     }
+
 
     private static function isSensitiveKey(string $key): bool
     {

@@ -9,14 +9,21 @@ use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 
 final class WatchdogConfigLoadTest extends WatchdogTestCase
 {
-    private const DSN = 'https://key@glitchtip.example.org/1';
+    private const string DSN = 'https://key@glitchtip.example.org/1';
 
-    private const VARIABLES = ['SENTRY_DSN', 'SENTRY_ENVIRONMENT', 'SENTRY_RELEASE', 'SENTRY_IGNORED_ERROR_CODES'];
+    private const array VARIABLES = [
+        'SENTRY_DSN',
+        'SENTRY_ENVIRONMENT',
+        'SENTRY_RELEASE',
+        'SENTRY_IGNORED_ERROR_CODES',
+    ];
+
 
     /** @var array<string, string|false> */
     private array $environment = [];
 
     private string $configDir;
+
 
     protected function setUp(): void
     {
@@ -33,6 +40,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
         Configuration::setConfigDir($this->configDir);
     }
 
+
     protected function tearDown(): void
     {
         foreach ($this->environment as $name => $value) {
@@ -41,6 +49,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
         array_map('unlink', glob($this->configDir . '/*') ?: []);
         rmdir($this->configDir);
     }
+
 
     public function testWithoutAConfigFileReadsTheEnvironment(): void
     {
@@ -57,6 +66,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
         $this->assertSame(['NOSTATE', 'CUSTOM_NOISE'], $config->ignoredErrorCodes);
     }
 
+
     public function testWithoutAConfigFileOrEnvironmentIsDisabledWithTheDefaults(): void
     {
         putenv('SENTRY_IGNORED_ERROR_CODES= ');
@@ -69,6 +79,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
         $this->assertSame(WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES, $config->ignoredErrorCodes);
     }
 
+
     public function testAnEmptyConfigFileReadsTheEnvironment(): void
     {
         putenv('SENTRY_DSN=' . self::DSN);
@@ -76,6 +87,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
 
         $this->assertSame(self::DSN, WatchdogConfig::load()->dsn);
     }
+
 
     public function testAConfigFileThatFailsToLoadReadsTheEnvironment(): void
     {
@@ -87,6 +99,7 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
 
         $this->assertSame(self::DSN, WatchdogConfig::load()->dsn);
     }
+
 
     public function testTheConfigFileWinsOverTheEnvironment(): void
     {
@@ -100,12 +113,14 @@ final class WatchdogConfigLoadTest extends WatchdogTestCase
         $this->assertSame('development', $config->environment);
     }
 
+
     public function testOptionsNoLongerReadStillLoad(): void
     {
         $this->useModuleConfig(['dsn' => self::DSN, 'breaker_ttl' => 60, 'breaker_dir' => '/var/cache/idp']);
 
         $this->assertSame(self::DSN, WatchdogConfig::load()->dsn);
     }
+
 
     /**
      * @param array<string, mixed> $options

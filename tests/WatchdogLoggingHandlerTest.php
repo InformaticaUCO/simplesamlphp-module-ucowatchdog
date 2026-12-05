@@ -21,11 +21,13 @@ use stdClass;
 
 final class WatchdogLoggingHandlerTest extends WatchdogTestCase
 {
-    private const DSN = 'https://public@glitchtip.example.org/1';
+    private const string DSN = 'https://public@glitchtip.example.org/1';
+
 
     private string $logDir;
 
     private string $errorLog;
+
 
     protected function setUp(): void
     {
@@ -36,12 +38,14 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->errorLog = (string) ini_get('error_log');
     }
 
+
     protected function tearDown(): void
     {
         ini_set('error_log', $this->errorLog);
         array_map('unlink', glob($this->logDir . '*') ?: []);
         rmdir($this->logDir);
     }
+
 
     public function testDelegatesLogAndFormatToInnerHandler(): void
     {
@@ -50,16 +54,20 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $inner = new class () implements LoggingHandlerInterface {
             /** @var array<int, array{level: int, message: string}> */
             public array $entries = [];
+
             public string $format = '';
+
 
             public function __construct(?Configuration $config = null)
             {
             }
 
+
             public function log(int $level, string $string): void
             {
                 $this->entries[] = ['level' => $level, 'message' => $string];
             }
+
 
             public function setLogFormat(string $format): void
             {
@@ -79,6 +87,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->assertSame('%date %level Boom', $inner->entries[0]['message']);
     }
 
+
     /**
      * @return array<string, array{bool}>
      */
@@ -86,6 +95,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
     {
         return ['format set before the reporter starts' => [true], 'format set afterwards' => [false]];
     }
+
 
     #[DataProvider('formatOrders')]
     public function testMessageAndTrackIdAreExtractedWithTheLogFormat(bool $formatFirst): void
@@ -112,6 +122,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->assertSame('Boom', $transport->events[0]->getMessage());
         $this->assertSame(['source' => 'logger', 'track_id' => 'abcdef1234'], $transport->events[0]->getTags());
     }
+
 
     /**
      * @return array<string, array{string, class-string}>
@@ -146,6 +157,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         ], WatchdogLoggingHandler::status());
     }
 
+
     /**
      * @return array<string, array{string, string, string}>
      */
@@ -168,6 +180,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         return $data;
     }
 
+
     #[DataProvider('invalidInnerHandlers')]
     public function testRejectsAnInvalidInnerHandler(string $name, string $reason, string $dsn): void
     {
@@ -183,6 +196,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         }
     }
 
+
     public function testSimpleSamlphpFallsBackToTheErrorLogWhenTheInnerHandlerIsRejected(): void
     {
         $this->useSimpleSamlphpLogger(WatchdogLoggingHandler::class, 'sylog');
@@ -196,6 +210,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->assertFileDoesNotExist($this->logDir . 'simplesamlphp.log');
     }
 
+
     public function testStatusCreatesTheLoggerWhenNothingHasBeenLoggedYet(): void
     {
         $this->useSimpleSamlphpLogger(WatchdogLoggingHandler::class, 'sylog');
@@ -206,6 +221,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->assertNull($status['inner_logging_handler']);
         $this->assertStringContainsString("'sylog'", (string) $status['inner_logging_handler_error']);
     }
+
 
     public function testStatusReportsAnInnerHandlerThatCannotBeCreated(): void
     {
@@ -218,6 +234,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         $this->assertStringContainsString('missing-dir', (string) $status['inner_logging_handler_error']);
     }
 
+
     public function testStatusReportsThatTheWatchdogHandlerIsNotInUse(): void
     {
         $this->useSimpleSamlphpLogger('errorlog', 'syslog');
@@ -229,6 +246,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
         ], WatchdogLoggingHandler::status());
     }
 
+
     private function sspConfig(string $handler = 'stderr', string $logFile = 'simplesamlphp.log'): Configuration
     {
         return Configuration::loadFromArray([
@@ -237,6 +255,7 @@ final class WatchdogLoggingHandlerTest extends WatchdogTestCase
             'loggingdir' => $this->logDir,
         ], '[ARRAY]', 'simplesaml');
     }
+
 
     private function useSimpleSamlphpLogger(
         string $handler,

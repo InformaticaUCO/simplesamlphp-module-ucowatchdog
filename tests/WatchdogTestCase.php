@@ -20,6 +20,7 @@ abstract class WatchdogTestCase extends ClearStateTestCase
         self::clearModuleState();
     }
 
+
     public static function tearDownAfterClass(): void
     {
         parent::tearDownAfterClass();

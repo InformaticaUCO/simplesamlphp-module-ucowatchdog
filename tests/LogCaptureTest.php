@@ -11,16 +11,19 @@ use SimpleSAML\Module\ucowatchdog\Logger\LogCapture;
 
 final class LogCaptureTest extends TestCase
 {
-    private const FORMAT = '%date{M j H:i:s} %process %level %stat[%trackid] %msg';
+    private const string FORMAT = '%date{M j H:i:s} %process %level %stat[%trackid] %msg';
 
-    private const PREFIX = '%date{M j H:i:s} %process %level ';
+    private const string PREFIX = '%date{M j H:i:s} %process %level ';
+
 
     private RecordingLogSink $sink;
+
 
     protected function setUp(): void
     {
         $this->sink = new RecordingLogSink();
     }
+
 
     public function testStatLinesAreIgnoredAndLeaveTheHeldEntryAlone(): void
     {
@@ -39,6 +42,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     /**
      * @return array<string, array{string}>
      */
@@ -46,6 +50,7 @@ final class LogCaptureTest extends TestCase
     {
         return ['none' => [''], 'without message' => ['%level'], 'repeated message' => ['%msg %msg']];
     }
+
 
     #[DataProvider('unusableFormats')]
     public function testWholeLineIsTheMessageWhenTheFormatIsUnusable(string $format): void
@@ -57,6 +62,7 @@ final class LogCaptureTest extends TestCase
 
         $this->assertSame(['event', Logger::ERR, '%level [abcdef1234] Boom', null, []], $this->sink->calls[0]);
     }
+
 
     public function testBacktraceLinesTravelWithTheHeldEntry(): void
     {
@@ -78,6 +84,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     public function testBacktraceIsLimitedTo100Lines(): void
     {
         $capture = $this->capture();
@@ -93,6 +100,7 @@ final class LogCaptureTest extends TestCase
         $this->assertSame('100 /a.php:3 (foo)', $this->sink->calls[0][4][99]);
     }
 
+
     public function testBacktraceLinesAreDroppedWhenNothingIsHeld(): void
     {
         $capture = $this->capture();
@@ -103,6 +111,7 @@ final class LogCaptureTest extends TestCase
 
         $this->assertSame([], $this->sink->calls);
     }
+
 
     public function testConsecutiveErrorsAreSentSeparately(): void
     {
@@ -121,6 +130,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     public function testOnlyLinesAtOrAboveTheCaptureLevelBecomeEvents(): void
     {
         $capture = $this->capture(logCaptureLevel: Logger::WARNING);
@@ -137,6 +147,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     public function testCapturedDebugLinesProduceNoBreadcrumb(): void
     {
         $capture = $this->capture(logCaptureLevel: Logger::DEBUG);
@@ -146,6 +157,7 @@ final class LogCaptureTest extends TestCase
 
         $this->assertSame([['event', Logger::DEBUG, 'Debug', null, []]], $this->sink->calls);
     }
+
 
     public function testErrorsAfterAnUncaughtExceptionAreOnlyBreadcrumbs(): void
     {
@@ -166,6 +178,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     public function testErrorsOverTheCapAreOnlyBreadcrumbs(): void
     {
         $capture = $this->capture(maxEvents: 1);
@@ -181,6 +194,7 @@ final class LogCaptureTest extends TestCase
         ], $this->sink->calls);
     }
 
+
     public function testTellsWhetherAnEntryIsHeld(): void
     {
         $capture = $this->capture();
@@ -192,6 +206,7 @@ final class LogCaptureTest extends TestCase
         $capture->flush();
         $this->assertFalse($capture->hasHeldEntry());
     }
+
 
     private function capture(int $logCaptureLevel = Logger::ERR, int $maxEvents = 5): LogCapture
     {

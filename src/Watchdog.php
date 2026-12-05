@@ -15,6 +15,7 @@ final class Watchdog
     /** Kept here: SimpleSAMLphp discards the logging handler whose constructor throws. */
     private static ?string $innerHandlerError = null;
 
+
     public static function reporter(): WatchdogReporter
     {
         if (self::$reporter === null) {
@@ -30,15 +31,18 @@ final class Watchdog
         return self::$reporter;
     }
 
+
     public static function innerHandlerError(): ?string
     {
         return self::$innerHandlerError;
     }
 
+
     public static function setInnerHandlerError(?string $error): void
     {
         self::$innerHandlerError = $error;
     }
+
 
     /**
      * @internal for the tests
@@ -47,6 +51,7 @@ final class Watchdog
     {
         self::$reporter = $reporter;
     }
+
 
     /**
      * @internal for the tests

@@ -17,18 +17,20 @@ use Throwable;
  */
 final class DeferredTransport implements TransportInterface
 {
-    /** @var Event[] */
+    /** @var \Sentry\Event[] */
     private array $queue = [];
 
     private bool $drained = false;
 
     private bool $finished = false;
 
+
     public function __construct(
         private readonly TransportInterface $inner,
         private readonly ?Closure $finishResponse,
     ) {
     }
+
 
     public function send(Event $event): Result
     {
@@ -44,6 +46,7 @@ final class DeferredTransport implements TransportInterface
 
         return new Result(ResultStatus::unknown(), $event);
     }
+
 
     public function drain(): void
     {
@@ -69,6 +72,7 @@ final class DeferredTransport implements TransportInterface
             }
         }
     }
+
 
     public function close(?int $timeout = null): Result
     {

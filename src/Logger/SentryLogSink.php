@@ -34,6 +34,7 @@ final class SentryLogSink implements LogSink
         }
     }
 
+
     public function addBreadcrumb(int $level, string $message): void
     {
         try {
@@ -48,6 +49,7 @@ final class SentryLogSink implements LogSink
         }
     }
 
+
     private static function mapSeverity(int $level): Severity
     {
         return match (true) {
@@ -58,6 +60,7 @@ final class SentryLogSink implements LogSink
             default => Severity::debug(),
         };
     }
+
 
     private static function mapBreadcrumbLevel(int $level): string
     {

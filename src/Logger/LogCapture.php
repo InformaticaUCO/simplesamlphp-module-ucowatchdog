@@ -11,7 +11,8 @@ use SimpleSAML\Logger;
  */
 final class LogCapture
 {
-    private const MAX_BACKTRACE_LINES = 100;
+    private const int MAX_BACKTRACE_LINES = 100;
+
 
     private readonly LogLineParser $parser;
 
@@ -27,6 +28,7 @@ final class LogCapture
     /** Error::show() logs the uncaught exception again, which must not become another event. */
     private bool $exceptionHandled = false;
 
+
     public function __construct(
         private readonly LogSink $sink,
         private readonly int $logCaptureLevel,
@@ -34,6 +36,7 @@ final class LogCapture
     ) {
         $this->parser = new LogLineParser();
     }
+
 
     /**
      * @param string $line   what LoggingHandlerInterface::log() receives
@@ -64,20 +67,24 @@ final class LogCapture
         $this->addBreadcrumb($level, $message);
     }
 
+
     public function markExceptionHandled(): void
     {
         $this->exceptionHandled = true;
     }
+
 
     public function isExceptionHandled(): bool
     {
         return $this->exceptionHandled;
     }
 
+
     public function hasHeldEntry(): bool
     {
         return $this->held !== null;
     }
+
 
     public function flush(): void
     {
@@ -94,6 +101,7 @@ final class LogCapture
 
         $this->addBreadcrumb($entry['level'], $entry['message']);
     }
+
 
     private function addBreadcrumb(int $level, string $message): void
     {

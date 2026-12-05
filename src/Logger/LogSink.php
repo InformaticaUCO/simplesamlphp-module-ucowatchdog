@@ -14,5 +14,6 @@ interface LogSink
      */
     public function sendEvent(int $level, string $message, ?string $trackId, array $backtrace): void;
 
+
     public function addBreadcrumb(int $level, string $message): void;
 }

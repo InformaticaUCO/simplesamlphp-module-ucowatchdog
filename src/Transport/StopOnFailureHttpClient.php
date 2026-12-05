@@ -19,14 +19,16 @@ final class StopOnFailureHttpClient implements HttpClientInterface
 {
     private bool $failed = false;
 
+
     /**
-     * @param Closure(string): void $warn
+     * @param \Closure(string): void $warn
      */
     public function __construct(
         private readonly HttpClientInterface $inner,
         private readonly Closure $warn,
     ) {
     }
+
 
     public function sendRequest(Request $request, Options $options): Response
     {
@@ -48,6 +50,7 @@ final class StopOnFailureHttpClient implements HttpClientInterface
 
         return $response;
     }
+
 
     private function fail(): void
     {

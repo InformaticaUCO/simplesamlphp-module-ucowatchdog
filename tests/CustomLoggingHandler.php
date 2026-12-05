@@ -13,9 +13,11 @@ final class CustomLoggingHandler implements LoggingHandlerInterface
     {
     }
 
+
     public function log(int $level, string $string): void
     {
     }
+
 
     public function setLogFormat(string $format): void
     {
