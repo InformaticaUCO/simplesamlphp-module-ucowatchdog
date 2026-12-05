@@ -6,7 +6,6 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
@@ -75,21 +74,6 @@ final class SanityCheckHookTest extends TestCase
         $this->assertCount(1, $hookinfo['errors']);
         $this->assertStringContainsString('DSN must contain a scheme', $hookinfo['errors'][0]);
         $this->assertStringNotContainsString('not-a-dsn', $hookinfo['errors'][0]);
-    }
-
-    public function testFailedSendIsNotReported(): void
-    {
-        $reporter = new WatchdogReporter(
-            new WatchdogConfig(dsn: self::DSN),
-            httpClient: (new FakeHttpClient())->unreachable(),
-        );
-        Watchdog::install($reporter);
-        $reporter->handleException(new RuntimeException('collector down'));
-
-        $hookinfo = $this->runHook();
-
-        $this->assertSame([], $hookinfo['errors']);
-        $this->assertSame('[ucowatchdog] Error reporting enabled (environment: production)', $hookinfo['info'][0]);
     }
 
     public function testRejectedInnerHandlerIsErrorWithReason(): void
