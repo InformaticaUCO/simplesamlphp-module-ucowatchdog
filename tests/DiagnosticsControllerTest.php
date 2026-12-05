@@ -30,49 +30,12 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 {
     private const string DSN = 'https://public@glitchtip.example.org/1';
 
-    private const array MODULE_DIRS = ['templates', 'locales', 'public'];
-
 
     private Configuration $config;
 
     private string $defaultLocale;
 
     private WatchdogReporter $reporter;
-
-
-    /**
-     * SimpleSAMLphp only resolves templates, catalogues and assets below its own modules directory.
-     */
-    public static function setUpBeforeClass(): void
-    {
-        parent::setUpBeforeClass();
-
-        $moduleDir = self::moduleDir();
-        if (!is_dir($moduleDir)) {
-            mkdir($moduleDir);
-        }
-        foreach (self::MODULE_DIRS as $dir) {
-            if (!file_exists($moduleDir . '/' . $dir)) {
-                symlink(dirname(__DIR__) . '/' . $dir, $moduleDir . '/' . $dir);
-            }
-        }
-    }
-
-
-    public static function tearDownAfterClass(): void
-    {
-        $moduleDir = self::moduleDir();
-        foreach (self::MODULE_DIRS as $dir) {
-            if (is_link($moduleDir . '/' . $dir)) {
-                unlink($moduleDir . '/' . $dir);
-            }
-        }
-        if (is_dir($moduleDir)) {
-            rmdir($moduleDir);
-        }
-
-        parent::tearDownAfterClass();
-    }
 
 
     protected function setUp(): void
@@ -464,11 +427,5 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->useReporter(new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), $transport));
 
         return $transport;
-    }
-
-
-    private static function moduleDir(): string
-    {
-        return Configuration::loadFromArray([])->getBaseDir() . 'modules/ucowatchdog';
     }
 }
