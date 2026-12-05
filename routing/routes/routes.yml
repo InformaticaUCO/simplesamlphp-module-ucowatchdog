@@ -1,9 +1,13 @@
+---
+
 ucowatchdog-diagnostics:
   path: /diagnostics
-  defaults: { _controller: 'SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController::index' }
+  defaults:
+    _controller: 'SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController::index'
   methods: [GET]
 
 ucowatchdog-diagnostics-trigger:
   path: /diagnostics/trigger
-  defaults: { _controller: 'SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController::trigger' }
+  defaults:
+    _controller: 'SimpleSAML\Module\ucowatchdog\Controller\DiagnosticsController::trigger'
   methods: [POST]
