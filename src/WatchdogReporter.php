@@ -25,10 +25,8 @@ use SimpleSAML\Error\UnserializableException;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\Logger\LogCapture;
 use SimpleSAML\Module\ucowatchdog\Logger\SentryLogSink;
-use SimpleSAML\Module\ucowatchdog\Transport\BreakerHttpClient;
-use SimpleSAML\Module\ucowatchdog\Transport\CircuitBreaker;
 use SimpleSAML\Module\ucowatchdog\Transport\DeferredTransport;
-use SimpleSAML\Module\ucowatchdog\Transport\FailureOutcome;
+use SimpleSAML\Module\ucowatchdog\Transport\StopOnFailureHttpClient;
 use SimpleSAML\Session;
 use Throwable;
 
@@ -50,8 +48,6 @@ final class WatchdogReporter
     private bool $inReporterCall = false;
 
     private bool $shutdownFlushRegistered = false;
-
-    private ?CircuitBreaker $breaker = null;
 
     private ?DeferredTransport $transport = null;
 
@@ -76,11 +72,8 @@ final class WatchdogReporter
             return;
         }
 
-        $breaker = new CircuitBreaker($config->breakerDir, $config->breakerTtl, $config->dsn);
-        $this->breaker = $breaker;
-
         // Never let error-tracker initialization break authentication
-        $error = $this->guarded(fn () => $this->bindClient($breaker, $transport, $httpClient, $finishResponse));
+        $error = $this->guarded(fn () => $this->bindClient($transport, $httpClient, $finishResponse));
         if ($error !== null) {
             $this->initError = str_replace($config->dsn, '<dsn>', $error->getMessage());
         }
@@ -99,24 +92,6 @@ final class WatchdogReporter
     public function getInitError(): ?string
     {
         return $this->initError;
-    }
-
-    public function isBreakerOpen(): bool
-    {
-        return $this->breaker?->isOpen() ?? false;
-    }
-
-    public function cannotShareBreaker(): bool
-    {
-        return $this->isEnabled() && $this->breaker?->cannotShare() === true;
-    }
-
-    /**
-     * @return bool whether the breaker is closed afterwards
-     */
-    public function resetBreaker(): bool
-    {
-        return $this->breaker?->reset() ?? true;
     }
 
     /**
@@ -188,7 +163,7 @@ final class WatchdogReporter
     {
         $this->flushLog();
 
-        // Not skipped when a fatal error left the guard set. The breaker's warning must not become an event
+        // Not skipped when a fatal error left the guard set
         $this->guarded(fn () => $this->transport?->drain(), evenIfSet: true);
     }
 
@@ -221,7 +196,6 @@ final class WatchdogReporter
     }
 
     private function bindClient(
-        CircuitBreaker $breaker,
         ?TransportInterface $transport,
         ?HttpClientInterface $httpClient,
         ?Closure $finishResponse,
@@ -236,34 +210,9 @@ final class WatchdogReporter
             'send_default_pii' => $config->sendDefaultPii,
             'http_timeout' => $config->httpTimeout,
             'http_connect_timeout' => $config->httpConnectTimeout,
-            'http_client' => new BreakerHttpClient(
+            'http_client' => new StopOnFailureHttpClient(
                 $httpClient ?? new HttpClient(Client::SDK_IDENTIFIER, Client::SDK_VERSION),
-                $breaker,
-                static function (FailureOutcome $outcome) use ($config): void {
-                    if ($outcome === FailureOutcome::AlreadyOpen) {
-                        return;
-                    }
-
-                    try {
-                        Logger::warning(match (true) {
-                            $outcome === FailureOutcome::Opened => sprintf(
-                                'ucowatchdog: collector unreachable, sending paused for %d s',
-                                $config->breakerTtl,
-                            ),
-                            $config->breakerDir === null =>
-                                'ucowatchdog: collector unreachable and the circuit breaker has no directory '
-                                . '(neither breaker_dir nor cachedir is set); '
-                                . 'sending is paused for this request only',
-                            default => sprintf(
-                                'ucowatchdog: collector unreachable and the circuit breaker marker '
-                                . 'cannot be written in %s; sending is paused for this request only',
-                                $config->breakerDir,
-                            ),
-                        });
-                    } catch (Throwable) {
-                        // Never let the notice break the request
-                    }
-                },
+                $this->warnWithoutCapture(...),
             ),
             'integrations' => static function (array $integrations): array {
                 // SimpleSAMLphp has its own ExceptionHandler (hook_exception_handler)
@@ -308,6 +257,20 @@ final class WatchdogReporter
             },
         );
         SentrySdk::init()->bindClient($builder->setTransport($this->transport)->getClient());
+    }
+
+    /**
+     * Also when the send that failed was not made through the guard, e.g. by an SDK integration.
+     */
+    private function warnWithoutCapture(string $message): void
+    {
+        $previous = $this->inReporterCall;
+        $this->inReporterCall = true;
+        try {
+            Logger::warning($message);
+        } finally {
+            $this->inReporterCall = $previous;
+        }
     }
 
     /**

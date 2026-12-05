@@ -42,8 +42,6 @@ final class WatchdogConfig
         public readonly string $innerLoggingHandler = 'file',
         public readonly int $logCaptureLevel = 3, // SimpleSAML\Logger::ERR
         public readonly int $maxLogEventsPerRequest = 5,
-        public readonly int $breakerTtl = 60,
-        public readonly ?string $breakerDir = null,
         public readonly array $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES,
         public readonly array $ignoredExceptions = self::DEFAULT_IGNORED_EXCEPTIONS,
     ) {
@@ -54,19 +52,7 @@ final class WatchdogConfig
      */
     public static function load(): self
     {
-        $raw = self::fileOptions() ?? self::environmentOptions();
-        $config = self::fromArray($raw);
-        if ($config->breakerTtl <= 0 || $config->breakerDir !== null) {
-            return $config;
-        }
-
-        try {
-            $cacheDir = Configuration::getInstance()->getOptionalString('cachedir', null);
-        } catch (Throwable) {
-            return $config;
-        }
-
-        return self::fromArray(['breaker_dir' => $cacheDir] + $raw);
+        return self::fromArray(self::fileOptions() ?? self::environmentOptions());
     }
 
     /**
@@ -91,10 +77,6 @@ final class WatchdogConfig
             : (string) json_encode($innerLoggingHandler);
         $logCaptureLevel = self::toInt($raw['log_capture_level'] ?? null, 3);
         $maxLogEventsPerRequest = max(0, self::toInt($raw['max_log_events_per_request'] ?? null, 5));
-        $breakerTtl = max(0, self::toInt($raw['breaker_ttl'] ?? null, 60));
-        $breakerDir = isset($raw['breaker_dir']) && is_string($raw['breaker_dir']) && trim($raw['breaker_dir']) !== ''
-            ? trim($raw['breaker_dir'])
-            : null;
 
         $ignoredErrorCodes = self::DEFAULT_IGNORED_ERROR_CODES;
         if (array_key_exists('ignored_error_codes', $raw) && is_array($raw['ignored_error_codes'])) {
@@ -122,8 +104,6 @@ final class WatchdogConfig
             innerLoggingHandler: $innerLoggingHandler,
             logCaptureLevel: $logCaptureLevel,
             maxLogEventsPerRequest: $maxLogEventsPerRequest,
-            breakerTtl: $breakerTtl,
-            breakerDir: $breakerDir,
             ignoredErrorCodes: $ignoredErrorCodes,
             ignoredExceptions: $ignoredExceptions,
         );

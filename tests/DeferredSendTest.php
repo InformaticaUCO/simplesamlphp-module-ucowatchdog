@@ -17,6 +17,7 @@ use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Session;
 
 use function Sentry\captureMessage;
 use function Sentry\configureScope;
@@ -31,14 +32,13 @@ final class DeferredSendTest extends TestCase
     /** @var string[] 'finish' and the sent messages, in the order they happened */
     private array $timeline = [];
 
-    private string $dir;
-
     private WatchdogReporter $reporter;
 
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/ucowatchdog-test-' . bin2hex(random_bytes(6));
-        mkdir($this->dir);
+        // Without them, loading the session logs an error that would be captured
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([], '[ARRAY]', 'simplesaml'), 'config.php');
+        $_SERVER['REQUEST_URI'] = '/';
 
         self::$logged = [];
         Logger::setLogLevel(Logger::INFO);
@@ -65,8 +65,9 @@ final class DeferredSendTest extends TestCase
         // Shutdown functions of the reporters built here must find no client
         SentrySdk::init();
         Logger::setLoggingHandler(null);
-        array_map(unlink(...), glob($this->dir . '/*') ?: []);
-        rmdir($this->dir);
+        Session::clearInternalState();
+        unset($_SERVER['REQUEST_URI']);
+        Configuration::clearInternalState();
     }
 
     public function testNothingIsSentBeforeTheResponseIsFinished(): void
@@ -177,7 +178,7 @@ final class DeferredSendTest extends TestCase
         $this->assertCount(2, $transport->events);
     }
 
-    public function testOpenBreakerStopsTheDrainFromTryingEachEvent(): void
+    public function testUnreachableCollectorCostsOneAttemptWhileDraining(): void
     {
         $http = (new FakeHttpClient())->unreachable();
         $this->initReporter(http: $http);
@@ -190,33 +191,17 @@ final class DeferredSendTest extends TestCase
         $this->reporter->finishRequest();
 
         $this->assertSame(1, $http->attempts);
-        $this->assertTrue($this->reporter->isBreakerOpen());
-    }
-
-    public function testBreakerWarningIsLoggedWhileDrainingWithoutBecomingAnEvent(): void
-    {
-        $this->initReporter(http: (new FakeHttpClient())->unreachable(), logCaptureLevel: Logger::WARNING);
-
-        $this->reporter->handleLog(Logger::ERR, 'One');
-        $this->reporter->finishRequest();
-        $lastEvent = SentrySdk::getCurrentHub()->getLastEventId();
-        $this->reporter->finishRequest();
-
-        $this->assertCount(1, preg_grep('/collector unreachable, sending paused for 60 s$/', self::$logged) ?: []);
-        $this->assertNotNull($lastEvent);
-        $this->assertSame($lastEvent, SentrySdk::getCurrentHub()->getLastEventId());
     }
 
     #[TestWith([true])]
     #[TestWith([false])]
-    public function testWarningOfAPauseThatIsNotSharedIsLoggedOnceWithoutBecomingAnEvent(bool $canFinish): void
+    public function testWarningIsLoggedOnceWhileDrainingWithoutBecomingAnEvent(bool $canFinish): void
     {
         $http = (new FakeHttpClient())->unreachable();
         $this->initReporter(
             canFinish: $canFinish,
             http: $http,
             logCaptureLevel: Logger::WARNING,
-            breakerDir: $this->dir . '/missing',
         );
         $captured = [];
         configureScope(static function (Scope $scope) use (&$captured): void {
@@ -234,8 +219,32 @@ final class DeferredSendTest extends TestCase
         $this->reporter->finishRequest();
 
         $this->assertSame(1, $http->attempts);
-        $this->assertCount(1, preg_grep('/paused for this request only$/', self::$logged) ?: []);
+        $this->assertCount(1, preg_grep('/collector unreachable, nothing else is sent in this request$/', self::$logged) ?: []);
         $this->assertSame(['One', 'Two', 'Three'], $captured);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWarningOfAnSdkCaptureOutsideTheReporterDoesNotBecomeAnEvent(bool $canFinish): void
+    {
+        $http = (new FakeHttpClient())->unreachable();
+        $this->initReporter(canFinish: $canFinish, http: $http, logCaptureLevel: Logger::WARNING);
+        $captured = [];
+        configureScope(static function (Scope $scope) use (&$captured): void {
+            $scope->addEventProcessor(static function (Event $event) use (&$captured): Event {
+                $captured[] = $event->getMessage();
+
+                return $event;
+            });
+        });
+
+        captureMessage('Fatal error captured by the SDK integration');
+        $this->reporter->finishRequest();
+        $this->reporter->finishRequest();
+
+        $this->assertSame(1, $http->attempts);
+        $this->assertCount(1, preg_grep('/collector unreachable, nothing else is sent in this request$/', self::$logged) ?: []);
+        $this->assertSame(['Fatal error captured by the SDK integration'], $captured);
     }
 
     public function testFailuresWhileDrainingNeverSurface(): void
@@ -274,7 +283,6 @@ final class DeferredSendTest extends TestCase
         ?Closure $finish = null,
         int $logCaptureLevel = Logger::ERR,
         bool $failing = false,
-        ?string $breakerDir = null,
     ): RecordingTransport {
         $record = function (string $entry): void {
             $this->timeline[] = $entry;
@@ -291,7 +299,6 @@ final class DeferredSendTest extends TestCase
                 dsn: self::DSN,
                 logCaptureLevel: $logCaptureLevel,
                 maxLogEventsPerRequest: $maxLogEvents,
-                breakerDir: $breakerDir ?? $this->dir,
             ),
             $http === null ? $transport : null,
             $http,

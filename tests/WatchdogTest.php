@@ -101,7 +101,7 @@ final class WatchdogTest extends TestCase
     {
         $transport = new RecordingTransport();
         Watchdog::install(new WatchdogReporter(
-            new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1', breakerTtl: 0),
+            new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1'),
             $transport,
         ));
         $exception = new RuntimeException('Boom');

@@ -76,23 +76,6 @@ final class DiagnosticsController
 
         $type = strtolower(trim((string) $request->request->get('type', 'saml')));
 
-        if ($type === 'reset') {
-            if (!$this->reporter->resetBreaker()) {
-                return $this->renderDiagnosticsTemplate([
-                    'type' => 'error',
-                    'message' => Translate::noop(
-                        'The circuit breaker could not be reset: the marker file in %dir% cannot be deleted.',
-                    ),
-                    'params' => ['%dir%' => (string) $this->reporter->getConfig()->breakerDir],
-                ]);
-            }
-
-            return $this->renderDiagnosticsTemplate([
-                'type' => 'success',
-                'message' => Translate::noop('Circuit breaker reset. The next event will be sent.'),
-            ]);
-        }
-
         if ($type === 'log') {
             Logger::notice('ucowatchdog diagnostic breadcrumb before error log');
             Logger::error('Diagnostic error log triggered from ucowatchdog admin page');
@@ -121,7 +104,7 @@ final class DiagnosticsController
     }
 
     /**
-     * @param array{type: 'success'|'error', message: string, params?: array<string, string>}|null $flash
+     * @param array{type: 'success'|'error', message: string}|null $flash
      */
     private function renderDiagnosticsTemplate(?array $flash = null): Template
     {

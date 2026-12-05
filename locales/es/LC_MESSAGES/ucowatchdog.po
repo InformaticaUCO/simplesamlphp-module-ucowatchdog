@@ -7,35 +7,17 @@ msgstr ""
 "Project-Id-Version: ucowatchdog\n"
 "X-Domain: ucowatchdog\n"
 
-msgid "(collector unreachable; sending paused for up to %ttl% s)"
-msgstr "(no se puede contactar con el «collector»; envío en pausa durante %ttl% s como máximo)"
-
 msgid "(DSN configured and SDK loaded)"
 msgstr "(DSN configurado y SDK cargado)"
 
 msgid "(<code>logging.handler</code> is not set to <code>WatchdogLoggingHandler</code>)"
 msgstr "(<code>logging.handler</code> no tiene el valor <code>WatchdogLoggingHandler</code>)"
 
-msgid "(neither <code>breaker_dir</code> nor <code>cachedir</code> is set; after a failed send, other requests keep trying)"
-msgstr "(no se ha definido ni <code>breaker_dir</code> ni <code>cachedir</code>; cuando falla un envío, las demás peticiones siguen intentándolo)"
-
 msgid "(set <code>SENTRY_DSN</code> or <code>dsn</code> in <code>module_ucowatchdog.php</code>)"
 msgstr "(falta definir <code>SENTRY_DSN</code> o <code>dsn</code> en <code>module_ucowatchdog.php</code>)"
 
-msgid "(the directory %dir%, or the marker file in it, is not writable; after a failed send, other requests may keep trying, or the pause may not end when the collector recovers)"
-msgstr "(no se puede escribir en el directorio %dir% o en su fichero de estado; cuando falla un envío, puede que las demás peticiones sigan intentándolo o que la pausa no termine al recuperarse el «collector»)"
-
 msgid "Action"
 msgstr "Acción"
-
-msgid "Circuit breaker"
-msgstr "Circuit breaker"
-
-msgid "Circuit breaker reset. The next event will be sent."
-msgstr "«Circuit breaker» restablecido. El próximo evento se enviará."
-
-msgid "Closed"
-msgstr "Cerrado"
 
 msgid "Current configuration status"
 msgstr "Estado de la configuración"
@@ -100,20 +82,11 @@ msgstr "No se puede usar"
 msgid "not set"
 msgstr "sin definir"
 
-msgid "Open"
-msgstr "Abierto"
-
-msgid "Pause not working properly"
-msgstr "La pausa no funciona correctamente"
-
 msgid "Release"
 msgstr "Versión"
 
 msgid "Reporting active"
 msgstr "Envío activo"
-
-msgid "Reset"
-msgstr "Restablecer"
 
 msgid "SAML error (<code>MetadataNotFound</code>)"
 msgstr "Error SAML (<code>MetadataNotFound</code>)"
@@ -129,9 +102,6 @@ msgstr "Prueba"
 
 msgid "Test error logged with a preceding breadcrumb. Check your GlitchTip/Sentry dashboard."
 msgstr "Se ha registrado un error de prueba con un «breadcrumb» previo. Debería aparecer en el panel de GlitchTip o Sentry."
-
-msgid "The circuit breaker could not be reset: the marker file in %dir% cannot be deleted."
-msgstr "No se ha podido restablecer el «circuit breaker»: no se puede borrar el fichero de estado de %dir%."
 
 msgid "The request is not valid or the page has expired. Nothing was triggered; try again."
 msgstr "La petición no es válida o la página ha caducado. No se ha generado ningún evento; inténtelo de nuevo."

@@ -11,7 +11,7 @@ use Tests\SimpleSAML\Module\ucowatchdog\RecordingTransport;
 require __DIR__ . '/../../vendor/autoload.php';
 
 $reporter = new WatchdogReporter(
-    new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1', breakerTtl: 0),
+    new WatchdogConfig(dsn: 'https://key@glitchtip.example.org/1'),
     new RecordingTransport(static function (Event $event): void {
         echo $event->getMessage(), "\n";
     }),

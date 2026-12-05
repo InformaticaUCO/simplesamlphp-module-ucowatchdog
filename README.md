@@ -16,11 +16,11 @@ A SimpleSAMLphp 2.5+ module for automated error reporting to **GlitchTip** or **
 - **Sends after the response (PHP-FPM, LiteSpeed)**:
   - Events are queued and sent at shutdown, after finishing the response (`fastcgi_finish_request()` / `litespeed_finish_request()`) and releasing the PHP session, so neither the page nor the user's next request waits for the collector. The worker stays busy until the sends end.
   - With native PHP sessions, a later shutdown function can no longer write to the session once an event has been sent.
-  - Under other SAPIs (mod_php, CLI) events are sent when captured and the user waits for the collector, up to `http_timeout` per event.
-- **Circuit breaker for an unreachable collector**:
-  - After a failed send (network error, timeout or 5xx) nothing is sent for `breaker_ttl` seconds (default `60`), in any request. Then a single request retries.
-  - State is a marker file in SimpleSAMLphp's `cachedir` (or `breaker_dir`). If it cannot be written, the pause only covers the failing request: each failing request logs a warning with the reason, and the diagnostics page and the sanity check show the problem beforehand. If it cannot be deleted, the breaker does not close when the collector recovers; the page and the sanity check show this too. The directory is never created.
-  - Covers every send, including fatal errors captured by the SDK. A warning is logged when it trips; the diagnostics page shows its state and can reset it.
+  - Under other SAPIs (mod_php, CLI) events are sent when captured and the user waits for the collector: while it answers, up to `http_timeout` per event; when it is unreachable, see below.
+- **Stops sending after a failed send**:
+  - After a failed send (network error, timeout or 5xx) nothing else is sent in that request, including fatal errors captured by the SDK, and a warning is logged. The events of that request are lost for the collector; the errors remain in the SimpleSAMLphp log. The next request tries again.
+  - While the collector is unreachable, each request with something to send costs one failed attempt: up to `http_timeout` (default `2s`), or `http_connect_timeout` (default `1s`) when the host cannot be reached. Under PHP-FPM and LiteSpeed the worker spends it after the response; under other SAPIs the user waits for it. Requests without errors are not affected. Lower both timeouts to reduce it.
+  - Nothing is shared between requests and no file is written.
 - **Configurable SAML client-noise filter**:
   - Ignores common client-side/bot SAML errors by default (`NOSTATE`, `NOTFOUND`, `NOTFOUNDREASON`, `METHODNOTALLOWED`, `USERABORTED`, `WRONGUSERPASS`).
   - SimpleSAMLphp errors are filtered by error code (`ignored_error_codes` / `SENTRY_IGNORED_ERROR_CODES`): remove a code to report it.
@@ -108,7 +108,6 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
 2. Open **Admin → Configuration** — you will see:
    - A sanity check line showing whether Watchdog reporting is enabled.
    - A sanity check line showing the inner logging handler in use, or why it cannot be used.
-   - An error if the circuit breaker marker cannot be written or cannot be deleted (not with `breaker_ttl => 0`).
    - A **Watchdog error reporting diagnostics** link under the configuration tools.
 3. Open the diagnostics page (`/simplesaml/module.php/ucowatchdog/diagnostics`) to view active settings and trigger test events:
    - **SAML Error (`MetadataNotFound`)**: verifies SAML tags, `track_id`, and error page rendering.
@@ -116,7 +115,10 @@ The next step replaces `logging.handler` in `config/config.php`, and the module 
    - **Logger Error**: verifies `WatchdogLoggingHandler` forwarding.
    - **Ignored Client Error (`NoState`)**: verifies the noise filter suppresses client noise.
 
-   Under PHP-FPM the test event is sent after the page is served: reload the page to see the circuit breaker state that results from it.
+## Upgrading
+
+- `breaker_ttl` and `breaker_dir` are no longer read and can be removed from `module_ucowatchdog.php`.
+- Leftover `ucowatchdog-breaker-*` files in SimpleSAMLphp's cache directory are no longer used and can be deleted.
 
 ## Development & Testing
 
