@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Sentry\Event;
-use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
@@ -18,7 +16,7 @@ use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use function Sentry\captureMessage;
 use function Sentry\configureScope;
 
-final class StopOnFailureHttpClientTest extends TestCase
+final class StopOnFailureHttpClientTest extends WatchdogTestCase
 {
     private const DSN = 'https://key@glitchtip.example.org/1';
 
@@ -31,8 +29,9 @@ final class StopOnFailureHttpClientTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         self::$logged = [];
-        Logger::setLogLevel(Logger::INFO);
         Logger::setLoggingHandler(new class () implements LoggingHandlerInterface {
             public function __construct(?Configuration $config = null)
             {
@@ -47,13 +46,6 @@ final class StopOnFailureHttpClientTest extends TestCase
             {
             }
         });
-    }
-
-    protected function tearDown(): void
-    {
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
     }
 
     public function testSeveralErrorsInOneRequestMakeOneAttempt(): void

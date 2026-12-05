@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\FileLoggingHandler;
@@ -14,11 +12,10 @@ use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
-use SimpleSAML\Session;
 
 require_once __DIR__ . '/../hooks/hook_exception_handler.php';
 
-final class WatchdogTest extends TestCase
+final class WatchdogTest extends WatchdogTestCase
 {
     private const LOADS = 'ucowatchdog_test_config_loads';
 
@@ -28,6 +25,8 @@ final class WatchdogTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->dsn = getenv('SENTRY_DSN');
         putenv('SENTRY_DSN');
 
@@ -38,20 +37,12 @@ final class WatchdogTest extends TestCase
             'logging.handler' => WatchdogLoggingHandler::class,
             'loggingdir' => $this->configDir . '/',
         ], '[ARRAY]', 'simplesaml'), 'config.php');
-        Logger::setLoggingHandler(null);
         // SimpleSAMLphp reads it when it creates the session
         $_SERVER['REQUEST_URI'] = '/';
     }
 
     protected function tearDown(): void
     {
-        unset($_SERVER['REQUEST_URI']);
-        Session::clearInternalState();
-        Watchdog::reset();
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
-        Configuration::clearInternalState();
         putenv($this->dsn === false ? 'SENTRY_DSN' : 'SENTRY_DSN=' . $this->dsn);
         unset($GLOBALS[self::LOADS]);
         array_map('unlink', glob($this->configDir . '/*') ?: []);

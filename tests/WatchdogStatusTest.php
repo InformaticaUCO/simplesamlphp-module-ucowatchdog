@@ -6,9 +6,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
-use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Logger\ErrorLogLoggingHandler;
@@ -18,26 +16,17 @@ use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Module\ucowatchdog\WatchdogStatus;
 
-final class WatchdogStatusTest extends TestCase
+final class WatchdogStatusTest extends WatchdogTestCase
 {
     private const DSN = 'https://public@glitchtip.example.org/1';
 
     protected function setUp(): void
     {
-        Logger::setLogLevel(Logger::INFO);
+        parent::setUp();
+
         $config = Configuration::loadFromArray([]);
         $this->useReporter(new WatchdogConfig());
         Logger::setLoggingHandler(new WatchdogLoggingHandler($config, new CustomLoggingHandler($config)));
-    }
-
-    protected function tearDown(): void
-    {
-        Watchdog::reset();
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
-        Logger::setLogLevel(Logger::INFO);
-        Configuration::clearInternalState();
     }
 
     public function testReportingIsDisabledWithAnEmptyDsn(): void

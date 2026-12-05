@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
-use PHPUnit\Framework\TestCase;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 
-final class WatchdogConfigLoadTest extends TestCase
+final class WatchdogConfigLoadTest extends WatchdogTestCase
 {
     private const DSN = 'https://key@glitchtip.example.org/1';
 
@@ -21,6 +20,8 @@ final class WatchdogConfigLoadTest extends TestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         foreach (self::VARIABLES as $name) {
             $this->environment[$name] = getenv($name);
             putenv($name);
@@ -37,7 +38,6 @@ final class WatchdogConfigLoadTest extends TestCase
         foreach ($this->environment as $name => $value) {
             putenv($value === false ? $name : $name . '=' . $value);
         }
-        Configuration::clearInternalState();
         array_map('unlink', glob($this->configDir . '/*') ?: []);
         rmdir($this->configDir);
     }

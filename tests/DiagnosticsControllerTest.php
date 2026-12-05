@@ -7,9 +7,7 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 use InvalidArgumentException;
 use Locale;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Sentry\SentrySdk;
 use SimpleSAML\Configuration;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Logger;
@@ -28,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 require_once __DIR__ . '/../hooks/hook_configpage.php';
 
-final class DiagnosticsControllerTest extends TestCase
+final class DiagnosticsControllerTest extends WatchdogTestCase
 {
     private const DSN = 'https://public@glitchtip.example.org/1';
 
@@ -45,6 +43,8 @@ final class DiagnosticsControllerTest extends TestCase
      */
     public static function setUpBeforeClass(): void
     {
+        parent::setUpBeforeClass();
+
         $moduleDir = self::moduleDir();
         if (!is_dir($moduleDir)) {
             mkdir($moduleDir);
@@ -67,10 +67,14 @@ final class DiagnosticsControllerTest extends TestCase
         if (is_dir($moduleDir)) {
             rmdir($moduleDir);
         }
+
+        parent::tearDownAfterClass();
     }
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         // The available languages are checked against the ICU data of the process locale
         $this->defaultLocale = Locale::getDefault();
         Locale::setDefault('en');
@@ -80,7 +84,6 @@ final class DiagnosticsControllerTest extends TestCase
 
         $this->useLanguage('en');
         $this->useReporter(new WatchdogReporter(new WatchdogConfig()));
-        Logger::setLogLevel(Logger::INFO);
         Logger::setLoggingHandler(
             new WatchdogLoggingHandler($this->config, new CustomLoggingHandler($this->config)),
         );
@@ -88,13 +91,6 @@ final class DiagnosticsControllerTest extends TestCase
 
     protected function tearDown(): void
     {
-        Watchdog::reset();
-        // Shutdown functions of the reporters built here must find no client
-        SentrySdk::init();
-        Logger::setLoggingHandler(null);
-        Session::clearInternalState();
-        unset($_SERVER['REQUEST_URI']);
-        Configuration::clearInternalState();
         Locale::setDefault($this->defaultLocale);
     }
 
