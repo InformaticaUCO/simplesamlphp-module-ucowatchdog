@@ -41,11 +41,12 @@ To see the module at work, start a SimpleSAMLphp with it enabled
 
 ```bash
 composer install
-docker compose up -d --wait
+vendor/bin/sandbox up
 ```
 
 Log in at <http://localhost:8080/simplesaml/module.php/ucowatchdog/diagnostics> as `admin` / `admin`, fire a
-diagnostic and look for the event at <http://localhost:8969/>.
+diagnostic and look for the event at <http://localhost:8969/>. `sandbox/` holds the module's configuration and the
+Spotlight service.
 
 From another machine, start it with `SSP_BASEURL=http://<host>:8080` and tunnel Spotlight, whose UI only talks to
 `localhost:8969`: `ssh -L 8969:localhost:8969 <host>`. `tests/e2e/sandbox.sh` fires them all and checks what

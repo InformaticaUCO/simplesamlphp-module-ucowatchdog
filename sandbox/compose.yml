@@ -1,0 +1,13 @@
+---
+# Added by vendor/bin/sandbox. Events show up in Spotlight, at http://localhost:8969/
+services:
+  sandbox:
+    environment:
+      SENTRY_DSN: http://sandbox@spotlight:8969/1
+    depends_on:
+      - spotlight
+
+  spotlight:
+    image: ghcr.io/getsentry/spotlight:4.12.2
+    ports:
+      - '8969:8969'

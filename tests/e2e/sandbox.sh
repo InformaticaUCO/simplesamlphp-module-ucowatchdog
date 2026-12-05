@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fires each diagnostic against the sandbox and checks what reaches Spotlight: docker compose up -d --wait first.
+# Fires each diagnostic against the sandbox and checks what reaches Spotlight: vendor/bin/sandbox up first.
 set -euo pipefail
 
 base="${SANDBOX_URL:-http://localhost:8080}/simplesaml"
