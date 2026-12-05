@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog\Controller;
 
 use InvalidArgumentException;
 use Locale;
@@ -19,12 +19,16 @@ use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Session;
+use SimpleSAML\Test\Module\ucowatchdog\CustomLoggingHandler;
+use SimpleSAML\Test\Module\ucowatchdog\FakeHttpClient;
+use SimpleSAML\Test\Module\ucowatchdog\RecordingTransport;
+use SimpleSAML\Test\Module\ucowatchdog\WatchdogTestCase;
 use SimpleSAML\Utils;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-require_once __DIR__ . '/../hooks/hook_configpage.php';
+require_once __DIR__ . '/../../../hooks/hook_configpage.php';
 
 final class DiagnosticsControllerTest extends WatchdogTestCase
 {
@@ -275,7 +279,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
     public function testTemplateSourceHasNoInlineStyles(): void
     {
-        $source = (string) file_get_contents(__DIR__ . '/../templates/diagnostics.twig');
+        $source = (string) file_get_contents(__DIR__ . '/../../../templates/diagnostics.twig');
 
         $this->assertDoesNotMatchRegularExpression('/\sstyle\s*=|<style\b|<script\b/i', $source);
     }
@@ -315,7 +319,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
     public function testEveryTemplateMessageIsInTheCatalogue(): void
     {
-        $source = (string) file_get_contents(__DIR__ . '/../templates/diagnostics.twig');
+        $source = (string) file_get_contents(__DIR__ . '/../../../templates/diagnostics.twig');
         preg_match_all("/'((?:[^'\\\\]|\\\\.)+)'\|trans/", $source, $matches);
         $used = array_map(stripslashes(...), $matches[1]);
 
@@ -405,7 +409,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
     private function catalogue(string $language): array
     {
         $po = (string) file_get_contents(
-            __DIR__ . '/../locales/' . $language . '/LC_MESSAGES/ucowatchdog.po',
+            __DIR__ . '/../../../locales/' . $language . '/LC_MESSAGES/ucowatchdog.po',
         );
         preg_match_all('/^msgid "(.+)"\nmsgstr "(.*)"$/m', $po, $matches);
 

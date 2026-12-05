@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog\Logger;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

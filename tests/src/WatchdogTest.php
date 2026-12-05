@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use RuntimeException;
 use SimpleSAML\Configuration;
@@ -12,7 +12,7 @@ use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
-require_once __DIR__ . '/../hooks/hook_exception_handler.php';
+require_once __DIR__ . '/../../hooks/hook_exception_handler.php';
 
 final class WatchdogTest extends WatchdogTestCase
 {

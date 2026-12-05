@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -113,7 +113,7 @@ final class WebRequestTest extends TestCase
                 'session.save_path=' . self::$sessionDir,
                 '-S',
                 self::$address,
-                __DIR__ . '/fixtures/uncaught-exception-in-web-request.php',
+                __DIR__ . '/../fixtures/uncaught-exception-in-web-request.php',
             ],
             [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
             $pipes,

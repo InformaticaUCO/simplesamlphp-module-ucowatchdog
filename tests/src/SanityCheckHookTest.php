@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use InvalidArgumentException;
 use SimpleSAML\Configuration;
@@ -13,7 +13,7 @@ use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 
-require_once __DIR__ . '/../hooks/hook_sanitycheck.php';
+require_once __DIR__ . '/../../hooks/hook_sanitycheck.php';
 
 final class SanityCheckHookTest extends WatchdogTestCase
 {

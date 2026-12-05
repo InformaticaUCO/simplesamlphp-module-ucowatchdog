@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog\Logger;
 
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\Module\ucowatchdog\Logger\LogLineParser;

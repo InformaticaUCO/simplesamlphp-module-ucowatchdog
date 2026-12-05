@@ -25,7 +25,7 @@
   },
   "autoload-dev": {
     "psr-4": {
-      "Tests\\SimpleSAML\\Module\\ucowatchdog\\": "tests/"
+      "SimpleSAML\\Test\\Module\\ucowatchdog\\": "tests/src/"
     }
   },
   "require": {

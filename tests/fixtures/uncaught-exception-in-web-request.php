@@ -15,8 +15,8 @@ use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
 use SimpleSAML\Session;
-use Tests\SimpleSAML\Module\ucowatchdog\CustomLoggingHandler;
-use Tests\SimpleSAML\Module\ucowatchdog\RecordingTransport;
+use SimpleSAML\Test\Module\ucowatchdog\CustomLoggingHandler;
+use SimpleSAML\Test\Module\ucowatchdog\RecordingTransport;
 
 require __DIR__ . '/../../vendor/autoload.php';
 require __DIR__ . '/../../hooks/hook_exception_handler.php';
