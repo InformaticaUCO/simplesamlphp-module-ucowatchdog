@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;

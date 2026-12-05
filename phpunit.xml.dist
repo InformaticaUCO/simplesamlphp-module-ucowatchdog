@@ -8,7 +8,7 @@
          failOnWarning="true">
     <testsuites>
         <testsuite name="ucowatchdog">
-            <directory>tests</directory>
+            <directory>tests/src</directory>
         </testsuite>
     </testsuites>
     <source>

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog\Transport;
 
 use RuntimeException;
 use Sentry\Event;
@@ -12,6 +12,8 @@ use SimpleSAML\Logger;
 use SimpleSAML\Logger\LoggingHandlerInterface;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Test\Module\ucowatchdog\FakeHttpClient;
+use SimpleSAML\Test\Module\ucowatchdog\WatchdogTestCase;
 
 use function Sentry\captureMessage;
 use function Sentry\configureScope;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog\Logger;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +17,9 @@ use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Watchdog;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
+use SimpleSAML\Test\Module\ucowatchdog\CustomLoggingHandler;
+use SimpleSAML\Test\Module\ucowatchdog\RecordingTransport;
+use SimpleSAML\Test\Module\ucowatchdog\WatchdogTestCase;
 use stdClass;
 
 final class WatchdogLoggingHandlerTest extends WatchdogTestCase

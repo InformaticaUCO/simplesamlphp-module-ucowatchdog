@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use Sentry\HttpClient\HttpClientInterface;
 use Sentry\HttpClient\Request;

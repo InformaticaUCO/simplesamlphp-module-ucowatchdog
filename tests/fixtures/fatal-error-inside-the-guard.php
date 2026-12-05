@@ -7,7 +7,7 @@ use Sentry\State\Scope;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
-use Tests\SimpleSAML\Module\ucowatchdog\RecordingTransport;
+use SimpleSAML\Test\Module\ucowatchdog\RecordingTransport;
 
 use function Sentry\configureScope;
 

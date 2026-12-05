@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\SimpleSAML\Module\ucowatchdog;
+namespace SimpleSAML\Test\Module\ucowatchdog;
 
 use PHPUnit\Framework\TestCase;
 
@@ -36,7 +36,7 @@ final class ShutdownTest extends TestCase
     private function request(string $script): array
     {
         $process = proc_open(
-            [PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/fixtures/' . $script],
+            [PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/../fixtures/' . $script],
             [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes,
         );

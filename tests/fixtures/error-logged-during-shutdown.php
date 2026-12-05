@@ -6,7 +6,7 @@ use Sentry\Event;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\ucowatchdog\WatchdogConfig;
 use SimpleSAML\Module\ucowatchdog\WatchdogReporter;
-use Tests\SimpleSAML\Module\ucowatchdog\RecordingTransport;
+use SimpleSAML\Test\Module\ucowatchdog\RecordingTransport;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
