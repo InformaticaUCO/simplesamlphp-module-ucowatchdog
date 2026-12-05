@@ -22,16 +22,18 @@ use Throwable;
  */
 class WatchdogLoggingHandler implements LoggingHandlerInterface
 {
-    private const KNOWN_HANDLERS = [
+    private const array KNOWN_HANDLERS = [
         'syslog' => SyslogLoggingHandler::class,
         'file' => FileLoggingHandler::class,
         'errorlog' => ErrorLogLoggingHandler::class,
         'stderr' => StandardErrorLoggingHandler::class,
     ];
 
+
     private LoggingHandlerInterface $innerHandler;
 
     private string $logFormat = '';
+
 
     public function __construct(Configuration $config, ?LoggingHandlerInterface $innerHandler = null)
     {
@@ -53,6 +55,7 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         }
     }
 
+
     public function log(int $level, string $string): void
     {
         // Always write to the primary log handler first
@@ -62,11 +65,13 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         Watchdog::reporter()->handleLog($level, $string, $this->logFormat);
     }
 
+
     public function setLogFormat(string $format): void
     {
         $this->innerHandler->setLogFormat($format);
         $this->logFormat = $format;
     }
+
 
     /**
      * Handler classes really in use, which may differ from the configuration.
@@ -94,6 +99,7 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
         ];
     }
 
+
     private function createInnerHandler(string $handler, Configuration $config): LoggingHandlerInterface
     {
         $class = self::KNOWN_HANDLERS[strtolower($handler)] ?? $handler;
@@ -110,6 +116,7 @@ class WatchdogLoggingHandler implements LoggingHandlerInterface
 
         return new $class($config);
     }
+
 
     private static function invalidHandler(string $handler, string $reason): InvalidArgumentException
     {

@@ -28,6 +28,7 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame(WatchdogConfig::DEFAULT_IGNORED_ERROR_CODES, $config->ignoredErrorCodes);
     }
 
+
     public function testFromArrayParsesCustomValues(): void
     {
         $config = WatchdogConfig::fromArray([
@@ -56,6 +57,7 @@ final class WatchdogConfigTest extends TestCase
         $this->assertSame(['RuntimeException'], $config->ignoredExceptions);
     }
 
+
     /**
      * @return array<string, array{mixed, string}>
      */
@@ -69,6 +71,7 @@ final class WatchdogConfigTest extends TestCase
         ];
     }
 
+
     #[DataProvider('innerLoggingHandlerValues')]
     public function testInnerLoggingHandlerOnlyDefaultsWhenUnset(mixed $value, string $expected): void
     {
@@ -76,6 +79,7 @@ final class WatchdogConfigTest extends TestCase
 
         $this->assertSame($expected, $config->innerLoggingHandler);
     }
+
 
     /**
      * @return array<string, array{mixed, bool}>
@@ -104,11 +108,13 @@ final class WatchdogConfigTest extends TestCase
         ];
     }
 
+
     #[DataProvider('sendDefaultPiiValues')]
     public function testSendDefaultPiiIsOnlyEnabledByARecognisedValue(mixed $value, bool $expected): void
     {
         $this->assertSame($expected, WatchdogConfig::fromArray(['send_default_pii' => $value])->sendDefaultPii);
     }
+
 
     /**
      * @return iterable<string, array{string, string, mixed, int}>
@@ -145,11 +151,13 @@ final class WatchdogConfigTest extends TestCase
         }
     }
 
+
     #[DataProvider('integerValues')]
     public function testIntegerOptions(string $option, string $property, mixed $value, int $expected): void
     {
         $this->assertSame($expected, WatchdogConfig::fromArray([$option => $value])->{$property});
     }
+
 
     /**
      * @return iterable<string, array{string, string, mixed, float}>
@@ -172,11 +180,13 @@ final class WatchdogConfigTest extends TestCase
         }
     }
 
+
     #[DataProvider('floatValues')]
     public function testFloatOptions(string $option, string $property, mixed $value, float $expected): void
     {
         $this->assertSame($expected, WatchdogConfig::fromArray([$option => $value])->{$property});
     }
+
 
     public function testIgnoresTheRemovedTracesSampleRateOption(): void
     {

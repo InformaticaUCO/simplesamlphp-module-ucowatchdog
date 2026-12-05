@@ -28,15 +28,17 @@ require_once __DIR__ . '/../hooks/hook_configpage.php';
 
 final class DiagnosticsControllerTest extends WatchdogTestCase
 {
-    private const DSN = 'https://public@glitchtip.example.org/1';
+    private const string DSN = 'https://public@glitchtip.example.org/1';
 
-    private const MODULE_DIRS = ['templates', 'locales', 'public'];
+    private const array MODULE_DIRS = ['templates', 'locales', 'public'];
+
 
     private Configuration $config;
 
     private string $defaultLocale;
 
     private WatchdogReporter $reporter;
+
 
     /**
      * SimpleSAMLphp only resolves templates, catalogues and assets below its own modules directory.
@@ -56,6 +58,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         }
     }
 
+
     public static function tearDownAfterClass(): void
     {
         $moduleDir = self::moduleDir();
@@ -70,6 +73,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
         parent::tearDownAfterClass();
     }
+
 
     protected function setUp(): void
     {
@@ -89,10 +93,12 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         );
     }
 
+
     protected function tearDown(): void
     {
         Locale::setDefault($this->defaultLocale);
     }
+
 
     /**
      * @return array<string, array{string, string}>
@@ -109,6 +115,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         ];
     }
 
+
     #[DataProvider('reportingStates')]
     public function testShowsTheReportingState(string $dsn, string $expected): void
     {
@@ -116,6 +123,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
         $this->assertStringContainsString($expected, $this->html($this->controller()->index(new Request())));
     }
+
 
     public function testFormatParameterIsIgnored(): void
     {
@@ -126,6 +134,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
             $this->html($controller->index(new Request(['format' => 'json']))),
         );
     }
+
 
     public function testShowsTheInnerHandlerInUseInsteadOfTheConfiguredOne(): void
     {
@@ -138,6 +147,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertStringNotContainsString('Not usable', $html);
         $this->assertStringNotContainsString('Not in use', $html);
     }
+
 
     public function testShowsWhyTheInnerHandlerWasRejected(): void
     {
@@ -155,6 +165,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertMatchesRegularExpression('#Not usable</strong>: .*&\#039;sylog&\#039;#', $html);
     }
 
+
     public function testShowsThatTheWatchdogHandlerIsNotInUse(): void
     {
         Logger::setLoggingHandler(new ErrorLogLoggingHandler($this->config));
@@ -165,6 +176,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertStringContainsString('Not in use</strong>', $html);
     }
 
+
     public function testEveryFormCarriesTheSessionToken(): void
     {
         $this->initReporter();
@@ -174,6 +186,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertSame(4, substr_count($html, '<form method="post"'));
         $this->assertSame(4, substr_count($html, 'name="csrf_token" value="' . $this->tokenFrom($html) . '"'));
     }
+
 
     public function testTokenIsStableWithinASessionAndUnpredictable(): void
     {
@@ -187,6 +200,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertSame($first, $second);
         $this->assertNotSame($first, $other);
     }
+
 
     /**
      * @return array<string, array{array<string, mixed>}>
@@ -222,6 +236,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertSame([], $transport->events);
     }
 
+
     public function testTriggerWithValidTokenSendsTheLogEvent(): void
     {
         $transport = $this->initReporter();
@@ -236,6 +251,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertCount(1, $transport->events);
     }
 
+
     public function testTriggerWithValidTokenThrowsTheRequestedException(): void
     {
         $controller = $this->controller();
@@ -246,6 +262,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $controller->trigger($this->post(['type' => 'exception', 'csrf_token' => $token]));
     }
 
+
     /**
      * @return array<string, array{string}>
      */
@@ -253,6 +270,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
     {
         return ['English' => ['en'], 'Spanish' => ['es']];
     }
+
 
     #[DataProvider('languages')]
     public function testShowsNoStateForFailedSends(string $language): void
@@ -269,6 +287,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertDoesNotMatchRegularExpression('/circuit|pause|pausa/i', $html);
         $this->assertStringNotContainsString('value="reset"', $html);
     }
+
 
     public function testPageHasNoInlineStylesOrScripts(): void
     {
@@ -290,12 +309,14 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         }
     }
 
+
     public function testTemplateSourceHasNoInlineStyles(): void
     {
         $source = (string) file_get_contents(__DIR__ . '/../templates/diagnostics.twig');
 
         $this->assertDoesNotMatchRegularExpression('/\sstyle\s*=|<style\b|<script\b/i', $source);
     }
+
 
     public function testPageIsRenderedInSpanish(): void
     {
@@ -317,6 +338,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertStringContainsString('Se ha registrado un error de prueba', $accepted);
     }
 
+
     public function testEveryEnglishMessageHasASpanishTranslation(): void
     {
         $english = $this->catalogue('en');
@@ -326,6 +348,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertSame(array_keys($english), array_keys($spanish));
         $this->assertNotContains('', $spanish);
     }
+
 
     public function testEveryTemplateMessageIsInTheCatalogue(): void
     {
@@ -337,6 +360,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertSame([], array_values(array_diff($used, array_keys($this->catalogue('es')))));
     }
 
+
     public function testPageTitleIsSetByTheTemplateOnly(): void
     {
         $response = $this->controller()->index(new Request());
@@ -345,6 +369,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         $this->assertArrayNotHasKey('pagetitle', $response->data);
         $this->assertStringContainsString('<title>Watchdog error reporting diagnostics</title>', $this->html($response));
     }
+
 
     public function testConfigPageLinkIsTranslated(): void
     {
@@ -360,6 +385,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         );
     }
 
+
     private function useLanguage(string $language): void
     {
         Configuration::clearInternalState();
@@ -372,6 +398,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         Configuration::setPreLoadedConfig($this->config, 'config.php');
     }
 
+
     private function controller(): DiagnosticsController
     {
         return new DiagnosticsController(
@@ -383,6 +410,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         );
     }
 
+
     /**
      * @param array<string, mixed> $fields
      */
@@ -391,6 +419,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         return new Request(request: $fields);
     }
 
+
     private function html(Response $response): string
     {
         $this->assertInstanceOf(Template::class, $response);
@@ -398,12 +427,14 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         return $response->getContents();
     }
 
+
     private function tokenFrom(string $html): string
     {
         preg_match('/name="csrf_token" value="([^"]+)"/', $html, $matches);
 
         return $matches[1] ?? self::fail('CSRF token not found');
     }
+
 
     /**
      * @return array<string, string>
@@ -418,12 +449,14 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
         return array_combine(array_map(stripcslashes(...), $matches[1]), $matches[2]);
     }
 
+
     private function useReporter(WatchdogReporter $reporter): void
     {
         $this->reporter = $reporter;
         // The logging handler takes it from the holder
         Watchdog::install($reporter);
     }
+
 
     private function initReporter(): RecordingTransport
     {
@@ -432,6 +465,7 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
         return $transport;
     }
+
 
     private static function moduleDir(): string
     {

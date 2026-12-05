@@ -27,7 +27,8 @@ use Throwable;
 
 final class SamlErrorClassifierTest extends WatchdogTestCase
 {
-    private const DSN = 'https://key@glitchtip.example.org/1';
+    private const string DSN = 'https://key@glitchtip.example.org/1';
+
 
     protected function setUp(): void
     {
@@ -38,8 +39,9 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $_SERVER['REQUEST_URI'] = '/simplesaml/module.php/missing';
     }
 
+
     /**
-     * @return array<string, array{callable(): Throwable}>
+     * @return array<string, array{callable(): \Throwable}>
      */
     public static function defaultIgnoredErrors(): array
     {
@@ -55,6 +57,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         ];
     }
 
+
     #[DataProvider('defaultIgnoredErrors')]
     public function testIgnoresDefaultClientNoise(callable $newError): void
     {
@@ -63,8 +66,9 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertTrue(SamlErrorClassifier::shouldIgnore($error, WatchdogConfig::fromArray(['dsn' => self::DSN])));
     }
 
+
     /**
-     * @return array<string, array{callable(): Throwable}>
+     * @return array<string, array{callable(): \Throwable}>
      */
     public static function reportedErrors(): array
     {
@@ -81,14 +85,16 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         ];
     }
 
+
     #[DataProvider('reportedErrors')]
     public function testDoesNotIgnoreServerOrSamlIntegrationErrors(callable $newError): void
     {
         $this->assertFalse(SamlErrorClassifier::shouldIgnore($newError(), new WatchdogConfig(dsn: self::DSN)));
     }
 
+
     /**
-     * @return array<string, array{string, callable(): Throwable}>
+     * @return array<string, array{string, callable(): \Throwable}>
      */
     public static function errorsByCode(): array
     {
@@ -102,6 +108,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         ];
     }
 
+
     #[DataProvider('errorsByCode')]
     public function testRemovingCodeFromIgnoredErrorCodesReportsTheError(string $code, callable $newError): void
     {
@@ -113,6 +120,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertFalse(SamlErrorClassifier::shouldIgnore($newError(), $config));
     }
 
+
     public function testRespectsCustomIgnoredExceptions(): void
     {
         $config = WatchdogConfig::fromArray([
@@ -122,6 +130,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
 
         $this->assertTrue(SamlErrorClassifier::shouldIgnore(new RuntimeException('Ignored'), $config));
     }
+
 
     public function testExtractsSamlContext(): void
     {
@@ -137,6 +146,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('ab12cd34ef', $ctx['tags']['track_id']);
         $this->assertSame('https://sp.example.org/shibboleth', $ctx['extra']['saml_parameters']['%ENTITYID%']);
     }
+
 
     public function testExtractsSamlStatusFromPreviousException(): void
     {
@@ -154,8 +164,9 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message']);
     }
 
+
     /**
-     * @return array<string, array{callable(Throwable): Throwable}>
+     * @return array<string, array{callable(\Throwable): \Throwable}>
      */
     public static function causeWrappers(): array
     {
@@ -170,6 +181,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
             ],
         ];
     }
+
 
     #[DataProvider('causeWrappers')]
     public function testExtractsSamlStatusFromCause(callable $wrap): void
@@ -186,6 +198,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('Upstream IdP failed', $ctx['extra']['saml_status_message'] ?? null);
     }
 
+
     public function testExtractsAuthSourceFromCause(): void
     {
         $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new AuthSource('example-ldap', 'LDAP down'));
@@ -195,6 +208,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('example-ldap', $tags['saml.authsource'] ?? null);
     }
 
+
     public function testExtractsSpEntityIdFromCause(): void
     {
         $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new MetadataNotFound('https://sp.example.org/'));
@@ -203,6 +217,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
 
         $this->assertSame('https://sp.example.org/', $tags['saml.sp_entity_id'] ?? null);
     }
+
 
     public function testExtractsParametersOfCause(): void
     {
@@ -216,6 +231,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         );
     }
 
+
     public function testOuterValuesWinOverThoseOfTheCause(): void
     {
         $cause = new SamlError('cause-status', 'cause-sub-status', 'Cause message');
@@ -226,6 +242,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('cause-sub-status', $ctx['tags']['saml.sub_status'] ?? null);
         $this->assertSame('Outer message', $ctx['extra']['saml_status_message']);
     }
+
 
     public function testFollowsPreviousOfSimpleSamlphpErrorWithoutCause(): void
     {
@@ -241,6 +258,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('Responder', $tags['saml.status'] ?? null);
     }
 
+
     public function testCauseOutsideSimpleSamlphpAddsNothing(): void
     {
         $err = new Error(ErrorCodes::UNHANDLEDEXCEPTION, new RuntimeException('DB connection failed'));
@@ -251,6 +269,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
             'extra' => [],
         ], SamlErrorClassifier::extractContext($err));
     }
+
 
     public function testExtractsAuthSourceAndFallbackQuerySpEntityId(): void
     {
@@ -264,6 +283,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertArrayNotHasKey('track_id', $ctx['tags']);
     }
 
+
     /**
      * @return array<string, array{string}>
      */
@@ -271,6 +291,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
     {
         return ['%IDP%' => ['%IDP%'], 'IDP' => ['IDP']];
     }
+
 
     #[DataProvider('idpParameters')]
     public function testIdpParameterFillsItsOwnTag(string $parameter): void
@@ -285,6 +306,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
         $this->assertSame('https://idp.example.org/', $tags['saml.idp_entity_id']);
         $this->assertSame('https://sp.example.org/', $tags['saml.sp_entity_id']);
     }
+
 
     public function testTruncatesEveryTagTo200Characters(): void
     {
@@ -306,6 +328,7 @@ final class SamlErrorClassifierTest extends WatchdogTestCase
             'saml.sub_status',
         ], str_repeat('ñ', 200)), $tags);
     }
+
 
     public function testTruncatesSpEntityIdFromTheQuery(): void
     {

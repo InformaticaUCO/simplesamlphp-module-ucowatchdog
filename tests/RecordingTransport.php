@@ -12,15 +12,17 @@ use Sentry\Transport\TransportInterface;
 
 final class RecordingTransport implements TransportInterface
 {
-    /** @var Event[] */
+    /** @var \Sentry\Event[] */
     public array $events = [];
 
+
     /**
-     * @param ?Closure(Event): void $onSend
+     * @param ?\Closure(\Sentry\Event): void $onSend
      */
     public function __construct(private readonly ?Closure $onSend = null)
     {
     }
+
 
     public function send(Event $event): Result
     {
@@ -31,6 +33,7 @@ final class RecordingTransport implements TransportInterface
 
         return new Result(ResultStatus::success(), $event);
     }
+
 
     public function close(?int $timeout = null): Result
     {

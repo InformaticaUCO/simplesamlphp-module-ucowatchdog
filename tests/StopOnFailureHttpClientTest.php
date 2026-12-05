@@ -18,14 +18,16 @@ use function Sentry\configureScope;
 
 final class StopOnFailureHttpClientTest extends WatchdogTestCase
 {
-    private const DSN = 'https://key@glitchtip.example.org/1';
+    private const string DSN = 'https://key@glitchtip.example.org/1';
 
-    private const WARNING = 'ucowatchdog: collector unreachable, nothing else is sent in this request';
+    private const string WARNING = 'ucowatchdog: collector unreachable, nothing else is sent in this request';
+
 
     /** @var string[] */
     public static array $logged = [];
 
     private WatchdogReporter $reporter;
+
 
     protected function setUp(): void
     {
@@ -37,16 +39,19 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
             {
             }
 
+
             public function log(int $level, string $string): void
             {
                 StopOnFailureHttpClientTest::$logged[] = $string;
             }
+
 
             public function setLogFormat(string $format): void
             {
             }
         });
     }
+
 
     public function testSeveralErrorsInOneRequestMakeOneAttempt(): void
     {
@@ -59,6 +64,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
 
         $this->assertSame(1, $client->attempts);
     }
+
 
     public function testNextRequestTriesAgain(): void
     {
@@ -74,6 +80,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         $this->assertSame(2, $client->attempts);
     }
 
+
     public function testServerErrorWithEmptyBodyStopsSending(): void
     {
         $client = new FakeHttpClient();
@@ -85,6 +92,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
 
         $this->assertSame(1, $client->attempts);
     }
+
 
     public function testClientExceptionStopsSending(): void
     {
@@ -98,6 +106,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         $this->assertSame(1, $client->attempts);
     }
 
+
     public function testClientErrorDoesNotStopSending(): void
     {
         $client = new FakeHttpClient();
@@ -110,6 +119,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         $this->assertSame(2, $client->attempts);
         $this->assertSame([], $this->warnings());
     }
+
 
     public function testEventDroppedByTheSdkDoesNotStopSending(): void
     {
@@ -127,6 +137,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         $this->assertSame(1, $client->attempts);
     }
 
+
     public function testSdkCaptureOutsideTheReporterIsGatedToo(): void
     {
         $client = (new FakeHttpClient())->unreachable();
@@ -137,6 +148,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
 
         $this->assertSame(1, $client->attempts);
     }
+
 
     public function testWarnsOncePerFailingRequest(): void
     {
@@ -152,6 +164,7 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         $this->assertSame([self::WARNING, self::WARNING], $this->warnings());
     }
 
+
     /**
      * @return string[]
      */
@@ -164,10 +177,12 @@ final class StopOnFailureHttpClientTest extends WatchdogTestCase
         ));
     }
 
+
     private function newRequest(FakeHttpClient $client): void
     {
         $this->reporter = new WatchdogReporter(new WatchdogConfig(dsn: self::DSN), null, $client);
     }
+
 
     private function logError(string $message = 'Boom'): void
     {

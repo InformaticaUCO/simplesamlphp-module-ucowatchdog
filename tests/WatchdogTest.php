@@ -6,7 +6,6 @@ namespace Tests\SimpleSAML\Module\ucowatchdog;
 
 use RuntimeException;
 use SimpleSAML\Configuration;
-use SimpleSAML\Logger;
 use SimpleSAML\Logger\FileLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Logger\WatchdogLoggingHandler;
 use SimpleSAML\Module\ucowatchdog\Watchdog;
@@ -17,11 +16,13 @@ require_once __DIR__ . '/../hooks/hook_exception_handler.php';
 
 final class WatchdogTest extends WatchdogTestCase
 {
-    private const LOADS = 'ucowatchdog_test_config_loads';
+    private const string LOADS = 'ucowatchdog_test_config_loads';
+
 
     private string|false $dsn;
 
     private string $configDir;
+
 
     protected function setUp(): void
     {
@@ -41,6 +42,7 @@ final class WatchdogTest extends WatchdogTestCase
         $_SERVER['REQUEST_URI'] = '/';
     }
 
+
     protected function tearDown(): void
     {
         putenv($this->dsn === false ? 'SENTRY_DSN' : 'SENTRY_DSN=' . $this->dsn);
@@ -48,6 +50,7 @@ final class WatchdogTest extends WatchdogTestCase
         array_map('unlink', glob($this->configDir . '/*') ?: []);
         rmdir($this->configDir);
     }
+
 
     public function testBuildsOneReporterFromTheLoadedConfiguration(): void
     {
@@ -61,6 +64,7 @@ final class WatchdogTest extends WatchdogTestCase
         $this->assertSame('staging', $reporter->getConfig()->environment);
         $this->assertSame($reporter, Watchdog::reporter());
     }
+
 
     public function testLineLoggedWhileLoadingTheConfigurationDoesNotStartOver(): void
     {
@@ -87,6 +91,7 @@ final class WatchdogTest extends WatchdogTestCase
         // Built before the configuration was known, as when the reporter was static
         $this->assertSame(FileLoggingHandler::class, WatchdogLoggingHandler::status()['inner_logging_handler']);
     }
+
 
     public function testExceptionHookReportsThroughTheReporterInUse(): void
     {

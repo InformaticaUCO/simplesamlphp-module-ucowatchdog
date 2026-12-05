@@ -23,6 +23,7 @@ final class FakeHttpClient implements HttpClientInterface
 
     public ?Throwable $throw = null;
 
+
     public function sendRequest(Request $request, Options $options): Response
     {
         $this->attempts++;
@@ -33,6 +34,7 @@ final class FakeHttpClient implements HttpClientInterface
 
         return new Response($this->status, [], $this->error);
     }
+
 
     public function unreachable(): self
     {

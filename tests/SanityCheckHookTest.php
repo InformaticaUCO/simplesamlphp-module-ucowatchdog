@@ -17,7 +17,8 @@ require_once __DIR__ . '/../hooks/hook_sanitycheck.php';
 
 final class SanityCheckHookTest extends WatchdogTestCase
 {
-    private const DSN = 'https://public@glitchtip.example.org/1';
+    private const string DSN = 'https://public@glitchtip.example.org/1';
+
 
     protected function setUp(): void
     {
@@ -27,6 +28,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $config = Configuration::loadFromArray([]);
         Logger::setLoggingHandler(new WatchdogLoggingHandler($config, new CustomLoggingHandler($config)));
     }
+
 
     public function testEmptyDsnIsInfoNotError(): void
     {
@@ -41,6 +43,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         ], $hookinfo['info']);
     }
 
+
     public function testValidDsnIsInfoWithTheEnvironment(): void
     {
         Watchdog::install(new WatchdogReporter(
@@ -52,6 +55,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $this->assertSame([], $hookinfo['errors']);
         $this->assertSame('[ucowatchdog] Error reporting enabled (environment: staging)', $hookinfo['info'][0]);
     }
+
 
     public function testMalformedDsnIsErrorWithReason(): void
     {
@@ -67,6 +71,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $this->assertStringContainsString('DSN must contain a scheme', $hookinfo['errors'][0]);
         $this->assertStringNotContainsString('not-a-dsn', $hookinfo['errors'][0]);
     }
+
 
     public function testRejectedInnerHandlerIsErrorWithReason(): void
     {
@@ -87,6 +92,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $this->assertStringContainsString(ErrorLogLoggingHandler::class, $hookinfo['errors'][0]);
     }
 
+
     public function testWatchdogHandlerNotInUseIsInfo(): void
     {
         Logger::setLoggingHandler(new ErrorLogLoggingHandler(Configuration::loadFromArray([])));
@@ -98,6 +104,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $this->assertStringContainsString('Inner logging handler not in use', $hookinfo['info'][1]);
         $this->assertStringContainsString(ErrorLogLoggingHandler::class, $hookinfo['info'][1]);
     }
+
 
     public function testWorksWithoutSimpleSamlphpConfiguration(): void
     {
@@ -113,6 +120,7 @@ final class SanityCheckHookTest extends WatchdogTestCase
         $this->assertSame([], $hookinfo['errors']);
         $this->assertCount(2, $hookinfo['info']);
     }
+
 
     /**
      * @return array{info: string[], errors: string[]}

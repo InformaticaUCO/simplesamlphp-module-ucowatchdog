@@ -12,11 +12,12 @@ use PHPUnit\Framework\TestCase;
  */
 final class WebRequestTest extends TestCase
 {
-    private const LOGGED_ERROR = [
+    private const array LOGGED_ERROR = [
         'message' => 'early real error',
         'exceptions' => [],
         'breadcrumbs' => ['early notice'],
     ];
+
 
     /** @var resource */
     private static $server;
@@ -24,6 +25,7 @@ final class WebRequestTest extends TestCase
     private static string $address;
 
     private static string $sessionDir;
+
 
     public static function setUpBeforeClass(): void
     {
@@ -40,12 +42,14 @@ final class WebRequestTest extends TestCase
         self::fail('The built-in server did not start');
     }
 
+
     public static function tearDownAfterClass(): void
     {
         self::stopServer();
         array_map('unlink', glob(self::$sessionDir . '/*') ?: []);
         rmdir(self::$sessionDir);
     }
+
 
     /**
      * @return array<string, array{string, list<array<string, mixed>>}>
@@ -75,6 +79,7 @@ final class WebRequestTest extends TestCase
         $this->assertSame($expected, $this->request($query), 'Session not loaded');
     }
 
+
     /**
      * @return list<mixed> the events sent during the request
      */
@@ -92,6 +97,7 @@ final class WebRequestTest extends TestCase
             $body === '' ? [] : explode("\n", rtrim($body, "\n")),
         );
     }
+
 
     private static function startServer(): bool
     {
@@ -130,6 +136,7 @@ final class WebRequestTest extends TestCase
 
         return false;
     }
+
 
     private static function stopServer(): void
     {

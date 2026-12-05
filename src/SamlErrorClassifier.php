@@ -14,9 +14,10 @@ use Throwable;
 final class SamlErrorClassifier
 {
     /** Sentry's limit for tag values, which the SDK does not enforce. */
-    private const MAX_TAG_LENGTH = 200;
+    private const int MAX_TAG_LENGTH = 200;
 
-    private const MAX_CONTEXT_DEPTH = 5;
+    private const int MAX_CONTEXT_DEPTH = 5;
+
 
     public static function shouldIgnore(Throwable $exception, WatchdogConfig $config): bool
     {
@@ -34,10 +35,11 @@ final class SamlErrorClassifier
         return false;
     }
 
+
     /**
      * The exception followed by what caused each one. A cycle ends the chain.
      *
-     * @return list<Throwable>
+     * @return list<\Throwable>
      */
     public static function chain(Throwable $exception): array
     {
@@ -51,6 +53,7 @@ final class SamlErrorClassifier
 
         return array_values($chain);
     }
+
 
     /**
      * Extract structured SAML tags and extra context from an exception chain.
@@ -137,6 +140,7 @@ final class SamlErrorClassifier
         ];
     }
 
+
     public static function extractErrorCode(Throwable $exception): ?string
     {
         if (method_exists($exception, 'getErrorCode')) {
@@ -148,6 +152,7 @@ final class SamlErrorClassifier
 
         return null;
     }
+
 
     /**
      * @param array<mixed> $params
@@ -163,6 +168,7 @@ final class SamlErrorClassifier
 
         return null;
     }
+
 
     private static function shortenSamlStatus(string $status): string
     {

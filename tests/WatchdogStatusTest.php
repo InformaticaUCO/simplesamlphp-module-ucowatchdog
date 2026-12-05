@@ -18,7 +18,8 @@ use SimpleSAML\Module\ucowatchdog\WatchdogStatus;
 
 final class WatchdogStatusTest extends WatchdogTestCase
 {
-    private const DSN = 'https://public@glitchtip.example.org/1';
+    private const string DSN = 'https://public@glitchtip.example.org/1';
+
 
     protected function setUp(): void
     {
@@ -29,6 +30,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         Logger::setLoggingHandler(new WatchdogLoggingHandler($config, new CustomLoggingHandler($config)));
     }
 
+
     public function testReportingIsDisabledWithAnEmptyDsn(): void
     {
         $status = WatchdogStatus::read($this->useReporter(new WatchdogConfig(dsn: '')));
@@ -37,6 +39,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertNull($status->reportingError);
     }
 
+
     public function testReportingIsEnabledWithAValidDsn(): void
     {
         $status = WatchdogStatus::read($this->useReporter(new WatchdogConfig(dsn: self::DSN)));
@@ -44,6 +47,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertSame(WatchdogStatus::REPORTING_ENABLED, $status->reporting);
         $this->assertNull($status->reportingError);
     }
+
 
     public function testReportingFailedWithAMalformedDsn(): void
     {
@@ -54,6 +58,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertStringNotContainsString('not-a-dsn', (string) $status->reportingError);
     }
 
+
     public function testInnerHandlerInUseIsTheRealOneNotTheConfiguredOne(): void
     {
         $status = WatchdogStatus::read($this->useReporter(new WatchdogConfig(innerLoggingHandler: 'syslog')));
@@ -63,6 +68,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertSame(CustomLoggingHandler::class, $status->innerLoggingHandler);
         $this->assertNull($status->loggingError);
     }
+
 
     public function testRejectedInnerHandlerHasTheReasonAndTheFallback(): void
     {
@@ -83,6 +89,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertStringContainsString("'sylog'", (string) $status->loggingError);
     }
 
+
     public function testWatchdogHandlerNotConfiguredHasTheHandlerInUse(): void
     {
         Logger::setLoggingHandler(new ErrorLogLoggingHandler(Configuration::loadFromArray([])));
@@ -94,6 +101,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertNull($status->innerLoggingHandler);
         $this->assertNull($status->loggingError);
     }
+
 
     public function testLoggingHandlerIsNullWhileSimpleSamlphpHasNone(): void
     {
@@ -115,6 +123,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertNull($status->loggingHandler);
     }
 
+
     public function testCarriesTheDisplayedConfiguration(): void
     {
         $status = WatchdogStatus::read($this->useReporter(new WatchdogConfig(
@@ -129,6 +138,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
         $this->assertTrue($status->sendDefaultPii);
         $this->assertSame(['NOSTATE'], $status->ignoredErrorCodes);
     }
+
 
     /**
      * @return array<string, array{?array<string, mixed>, ?bool}>
@@ -153,6 +163,7 @@ final class WatchdogStatusTest extends WatchdogTestCase
 
         $this->assertSame($expected, WatchdogStatus::read(Watchdog::reporter(), $config)->errorReportingFormEnabled);
     }
+
 
     private function useReporter(WatchdogConfig $config): WatchdogReporter
     {

@@ -10,4 +10,10 @@
     <file>tests</file>
 
     <rule ref="PSR12"/>
+    <rule ref="vendor/simplesamlphp/simplesamlphp-test-framework/phpcs-simplesamlphp.xml"/>
+
+    <!-- SimpleSAMLphp includes config files with require: like its own templates, they declare no strict types -->
+    <rule ref="Generic.PHP.RequireStrictTypes">
+        <exclude-pattern>config-templates/*</exclude-pattern>
+    </rule>
 </ruleset>

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\SimpleSAML\Module\ucowatchdog;
 
-use PHPUnit\Framework\Attributes\TestWith;
 use Closure;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Sentry\Event;
 use Sentry\State\Scope;
@@ -21,7 +21,8 @@ use function Sentry\configureScope;
 
 final class DeferredSendTest extends WatchdogTestCase
 {
-    private const DSN = 'https://key@glitchtip.example.org/1';
+    private const string DSN = 'https://key@glitchtip.example.org/1';
+
 
     /** @var string[] */
     public static array $logged = [];
@@ -30,6 +31,7 @@ final class DeferredSendTest extends WatchdogTestCase
     private array $timeline = [];
 
     private WatchdogReporter $reporter;
+
 
     protected function setUp(): void
     {
@@ -45,17 +47,20 @@ final class DeferredSendTest extends WatchdogTestCase
             {
             }
 
+
             public function log(int $level, string $string): void
             {
                 DeferredSendTest::$logged[] = $string;
                 Watchdog::reporter()->handleLog($level, $string);
             }
 
+
             public function setLogFormat(string $format): void
             {
             }
         });
     }
+
 
     public function testNothingIsSentBeforeTheResponseIsFinished(): void
     {
@@ -71,6 +76,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertSame(['finish', 'Logged error', 'RuntimeException'], $this->timeline());
     }
 
+
     public function testDrainSendsTheErrorLoggedLast(): void
     {
         $this->initReporter();
@@ -80,6 +86,7 @@ final class DeferredSendTest extends WatchdogTestCase
 
         $this->assertSame(['finish', 'Last line of the request'], $this->timeline());
     }
+
 
     public function testEventKeepsTheScopeItHadWhenCaptured(): void
     {
@@ -101,6 +108,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertSame(['Before the error', 'Logged error', 'After the error'], $this->breadcrumbs($exception));
     }
 
+
     public function testCapOnLogEventsStillApplies(): void
     {
         $transport = $this->initReporter(maxLogEvents: 2);
@@ -114,6 +122,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertCount(2, $transport->events);
     }
 
+
     public function testResponseIsLeftAloneWhenThereIsNothingToSend(): void
     {
         $this->initReporter();
@@ -123,6 +132,7 @@ final class DeferredSendTest extends WatchdogTestCase
 
         $this->assertSame([], $this->timeline());
     }
+
 
     public function testEventCapturedAfterTheDrainIsSentAtOnce(): void
     {
@@ -140,6 +150,7 @@ final class DeferredSendTest extends WatchdogTestCase
         );
     }
 
+
     public function testFirstEventAfterAnEmptyDrainStillFinishesTheResponseFirst(): void
     {
         $this->initReporter();
@@ -149,6 +160,7 @@ final class DeferredSendTest extends WatchdogTestCase
 
         $this->assertSame(['finish', 'Fatal error seen late'], $this->timeline());
     }
+
 
     public function testSendsOnCaptureWhenTheResponseCannotBeFinished(): void
     {
@@ -165,6 +177,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertCount(2, $transport->events);
     }
 
+
     public function testUnreachableCollectorCostsOneAttemptWhileDraining(): void
     {
         $http = (new FakeHttpClient())->unreachable();
@@ -179,6 +192,7 @@ final class DeferredSendTest extends WatchdogTestCase
 
         $this->assertSame(1, $http->attempts);
     }
+
 
     #[TestWith([true])]
     #[TestWith([false])]
@@ -210,6 +224,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertSame(['One', 'Two', 'Three'], $captured);
     }
 
+
     #[TestWith([true])]
     #[TestWith([false])]
     public function testWarningOfAnSdkCaptureOutsideTheReporterDoesNotBecomeAnEvent(bool $canFinish): void
@@ -234,6 +249,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertSame(['Fatal error captured by the SDK integration'], $captured);
     }
 
+
     public function testFailuresWhileDrainingNeverSurface(): void
     {
         $this->initReporter(failing: true, finish: static function (): void {
@@ -247,6 +263,7 @@ final class DeferredSendTest extends WatchdogTestCase
         $this->assertSame(['One', 'Two'], $this->timeline());
     }
 
+
     /**
      * @return string[]
      */
@@ -255,6 +272,7 @@ final class DeferredSendTest extends WatchdogTestCase
         return array_map(static fn ($breadcrumb) => (string) $breadcrumb->getMessage(), $event->getBreadcrumbs());
     }
 
+
     /**
      * @return string[]
      */
@@ -262,6 +280,7 @@ final class DeferredSendTest extends WatchdogTestCase
     {
         return $this->timeline;
     }
+
 
     private function initReporter(
         int $maxLogEvents = 5,

@@ -20,6 +20,7 @@ final class ShutdownTest extends TestCase
         $this->assertStringContainsString('Cannot redeclare', $sent[2]);
     }
 
+
     public function testErrorLoggedDuringShutdownIsSentToo(): void
     {
         $this->assertSame(
@@ -27,6 +28,7 @@ final class ShutdownTest extends TestCase
             $this->request('error-logged-during-shutdown.php'),
         );
     }
+
 
     /**
      * @return string[] what the script printed: one line for each event sent and for the finished response

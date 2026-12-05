@@ -47,11 +47,13 @@ final class ScrubberTest extends TestCase
         ];
     }
 
+
     #[DataProvider('keys')]
     public function testSensitiveKeys(string $key, bool $sensitive): void
     {
         $this->assertSame([$key => $sensitive ? '[Filtered]' : 'value'], $this->scrubContext([$key => 'value']));
     }
+
 
     public function testScrubsNestedSensitiveKeys(): void
     {
@@ -75,6 +77,7 @@ final class ScrubberTest extends TestCase
             ],
         ]));
     }
+
 
     public function testRequestBodyKeepsOnlyAllowListedValues(): void
     {
@@ -109,6 +112,7 @@ final class ScrubberTest extends TestCase
         ]));
     }
 
+
     public function testAllowListedBodyFieldThatIsNotAStringIsReplaced(): void
     {
         $this->assertSame(
@@ -116,6 +120,7 @@ final class ScrubberTest extends TestCase
             $this->scrubRequest(['data' => ['username' => ['jdoe'], 'RelayState' => 1]]),
         );
     }
+
 
     /**
      * @return array<string, array{mixed, mixed}>
@@ -132,11 +137,13 @@ final class ScrubberTest extends TestCase
         ];
     }
 
+
     #[DataProvider('bodiesWithoutFields')]
     public function testRequestBodyWithoutFields(mixed $body, mixed $expected): void
     {
         $this->assertSame(['data' => $expected], $this->scrubRequest(['data' => $body]));
     }
+
 
     public function testScrubsHeaders(): void
     {
@@ -150,6 +157,7 @@ final class ScrubberTest extends TestCase
         );
     }
 
+
     public function testHeadersThatAreNotAnArrayAreKeptAndTheRestIsScrubbed(): void
     {
         $this->assertSame(
@@ -157,6 +165,7 @@ final class ScrubberTest extends TestCase
             $this->scrubRequest(['headers' => 'Host: idp.example.org', 'data' => 'otp=123456', 'cookies' => 'a=b']),
         );
     }
+
 
     public function testEmptiesCookies(): void
     {
@@ -166,10 +175,12 @@ final class ScrubberTest extends TestCase
         );
     }
 
+
     public function testAbsentRequestFieldsAreNotAdded(): void
     {
         $this->assertSame(['method' => 'GET'], $this->scrubRequest(['method' => 'GET']));
     }
+
 
     public function testEventWithoutRequestIsReturnedUnchanged(): void
     {
@@ -180,6 +191,7 @@ final class ScrubberTest extends TestCase
         $this->assertSame($event, Scrubber::scrubEvent($event));
         $this->assertEquals($before, $event);
     }
+
 
     public function testDropsTheVariablesOfEveryFrameAndKeepsTheRest(): void
     {
@@ -200,6 +212,7 @@ final class ScrubberTest extends TestCase
             array_map(static fn (ExceptionDataBag $e): ?Stacktrace => $e->getStacktrace(), $event->getExceptions()),
         );
     }
+
 
     /**
      * @return array<string, array{string, string}>
@@ -225,6 +238,7 @@ final class ScrubberTest extends TestCase
         ];
     }
 
+
     #[DataProvider('exceptionMessages')]
     public function testScrubsExceptionMessagesMadeOfParameters(string $message, string $expected): void
     {
@@ -234,6 +248,7 @@ final class ScrubberTest extends TestCase
         $this->assertSame($expected, Scrubber::scrubEvent($event)->getExceptions()[0]->getValue());
     }
 
+
     private function stacktrace(): Stacktrace
     {
         return new Stacktrace([
@@ -241,6 +256,7 @@ final class ScrubberTest extends TestCase
             new Frame('bind', 'b.php', 2, vars: ['param0' => 'hunter2']),
         ]);
     }
+
 
     /**
      * @param array<mixed> $context
@@ -254,6 +270,7 @@ final class ScrubberTest extends TestCase
 
         return Scrubber::scrubEvent($event)->getContexts()['saml']['saml_parameters'];
     }
+
 
     /**
      * @param array<string, mixed> $request

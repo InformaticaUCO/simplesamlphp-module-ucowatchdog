@@ -53,8 +53,9 @@ final class WatchdogReporter
 
     private ?string $initError = null;
 
+
     /**
-     * @param ?Closure $finishResponse ends the response before the events are sent; null to use what the SAPI offers
+     * @param ?\Closure $finishResponse ends the response before the events are sent; null to use what the SAPI offers
      */
     public function __construct(
         private readonly WatchdogConfig $config,
@@ -79,20 +80,24 @@ final class WatchdogReporter
         }
     }
 
+
     public function getConfig(): WatchdogConfig
     {
         return $this->config;
     }
+
 
     public function isEnabled(): bool
     {
         return $this->config->isEnabled() && $this->initError === null;
     }
 
+
     public function getInitError(): ?string
     {
         return $this->initError;
     }
+
 
     /**
      * Called from ucowatchdog_hook_exception_handler().
@@ -134,6 +139,7 @@ final class WatchdogReporter
         });
     }
 
+
     /**
      * Called from WatchdogLoggingHandler::log() with the raw line and the current log format.
      */
@@ -155,6 +161,7 @@ final class WatchdogReporter
         }
     }
 
+
     /**
      * What the end of the request does: sends the held log entry and, once the
      * response is finished, what was captured during the request.
@@ -167,15 +174,17 @@ final class WatchdogReporter
         $this->guarded(fn () => $this->transport?->drain(), evenIfSet: true);
     }
 
+
     private function flushLog(): void
     {
         $this->guarded($this->logCapture->flush(...));
     }
 
+
     /**
      * The only way into the SDK: what it logs or raises meanwhile must not come back as an event.
      *
-     * @return ?Throwable what the call threw; null also when the call was skipped
+     * @return ?\Throwable what the call threw; null also when the call was skipped
      */
     private function guarded(Closure $call, bool $evenIfSet = false): ?Throwable
     {
@@ -194,6 +203,7 @@ final class WatchdogReporter
 
         return null;
     }
+
 
     private function bindClient(
         ?TransportInterface $transport,
@@ -259,6 +269,7 @@ final class WatchdogReporter
         SentrySdk::init()->bindClient($builder->setTransport($this->transport)->getClient());
     }
 
+
     /**
      * Also when the send that failed was not made through the guard, e.g. by an SDK integration.
      */
@@ -272,6 +283,7 @@ final class WatchdogReporter
             $this->inReporterCall = $previous;
         }
     }
+
 
     /**
      * What Sentry\Client::addThrowableToEvent() builds, following the cause of SimpleSAMLphp errors too.
@@ -309,6 +321,7 @@ final class WatchdogReporter
         return $event;
     }
 
+
     private static function finishResponseFunction(): ?Closure
     {
         foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $function) {
@@ -319,6 +332,7 @@ final class WatchdogReporter
 
         return null;
     }
+
 
     private function trackId(): ?string
     {

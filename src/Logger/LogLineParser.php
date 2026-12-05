@@ -15,6 +15,7 @@ final class LogLineParser
 {
     private ?string $pattern = null;
 
+
     public function setFormat(string $format): void
     {
         $this->pattern = null;
@@ -34,6 +35,7 @@ final class LogLineParser
             '%stat' => '(?<stat>(?:STAT )?)',
         ]) . '$/s';
     }
+
 
     /**
      * @return array{message: string, trackId: ?string, stat: bool}
@@ -56,6 +58,7 @@ final class LogLineParser
             'stat' => str_contains($line, ' STAT ['),
         ];
     }
+
 
     /**
      * Whether a message is one of the continuation lines emitted by

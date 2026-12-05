@@ -12,8 +12,7 @@ use Throwable;
  */
 final class WatchdogConfig
 {
-    /** @var string[] */
-    public const DEFAULT_IGNORED_ERROR_CODES = [
+    public const array DEFAULT_IGNORED_ERROR_CODES = [
         'NOSTATE',
         'NOTFOUND',
         'NOTFOUNDREASON',
@@ -22,11 +21,12 @@ final class WatchdogConfig
         'WRONGUSERPASS',
     ];
 
-    /** @var string[] Exceptions without an error code; SimpleSAMLphp errors are ignored by code. */
-    public const DEFAULT_IGNORED_EXCEPTIONS = [
+    /** Exceptions without an error code; SimpleSAMLphp errors are ignored by code. */
+    public const array DEFAULT_IGNORED_EXCEPTIONS = [
         'Symfony\\Component\\HttpKernel\\Exception\\MethodNotAllowedHttpException',
         'SimpleSAML\\Error\\InvalidCredential',
     ];
+
 
     /**
      * @param string[] $ignoredErrorCodes
@@ -47,6 +47,7 @@ final class WatchdogConfig
     ) {
     }
 
+
     /**
      * Reads module_ucowatchdog.php, or the SENTRY_* environment variables when it is missing or empty.
      */
@@ -54,6 +55,7 @@ final class WatchdogConfig
     {
         return self::fromArray(self::fileOptions() ?? self::environmentOptions());
     }
+
 
     /**
      * @param array<string, mixed> $raw
@@ -109,15 +111,18 @@ final class WatchdogConfig
         );
     }
 
+
     public function isEnabled(): bool
     {
         return $this->dsn !== '';
     }
 
+
     private static function toBool(mixed $value, bool $default): bool
     {
         return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
     }
+
 
     private static function toInt(mixed $value, int $default): int
     {
@@ -127,10 +132,12 @@ final class WatchdogConfig
         return $int === false ? $default : $int;
     }
 
+
     private static function toFloat(mixed $value, float $default): float
     {
         return is_numeric($value) ? (float) $value : $default;
     }
+
 
     /**
      * @return array<string, mixed>|null
@@ -145,6 +152,7 @@ final class WatchdogConfig
 
         return $raw === [] ? null : $raw;
     }
+
 
     /**
      * @return array<string, mixed>

@@ -9,7 +9,8 @@ use SimpleSAML\Module\ucowatchdog\Logger\LogLineParser;
 
 final class LogLineParserTest extends TestCase
 {
-    private const FORMAT = '%date{M j H:i:s} %process %level %stat[%trackid] %msg';
+    private const string FORMAT = '%date{M j H:i:s} %process %level %stat[%trackid] %msg';
+
 
     public function testExtractsMessageAndTrackIdFromDefaultFormat(): void
     {
@@ -23,6 +24,7 @@ final class LogLineParserTest extends TestCase
         $this->assertFalse($entry['stat']);
     }
 
+
     public function testDetectsStatLinesAndMissingTrackId(): void
     {
         $parser = new LogLineParser();
@@ -31,6 +33,7 @@ final class LogLineParserTest extends TestCase
         $this->assertTrue($parser->parse('%date{M j H:i:s} %process %level STAT [9f8e7d6c5b] saml20-idp-SSO')['stat']);
         $this->assertNull($parser->parse('%date{M j H:i:s} %process %level [N/A] Early failure')['trackId']);
     }
+
 
     public function testSupportsCustomFormatWithSourceIp(): void
     {
@@ -43,6 +46,7 @@ final class LogLineParserTest extends TestCase
         $this->assertSame('abcdef1234', $entry['trackId']);
     }
 
+
     public function testFallsBackToWholeLineWhenFormatIsUnknownOrUnusable(): void
     {
         $parser = new LogLineParser();
@@ -51,6 +55,7 @@ final class LogLineParserTest extends TestCase
         $parser->setFormat('%msg %msg');
         $this->assertSame('a a', $parser->parse('a a')['message']);
     }
+
 
     public function testRecognisesSimpleSamlBacktraceLines(): void
     {

@@ -30,9 +30,11 @@ use function Sentry\configureScope;
 
 final class WatchdogReporterTest extends WatchdogTestCase
 {
-    private const DSN = 'https://key@glitchtip.example.org/1';
+    private const string DSN = 'https://key@glitchtip.example.org/1';
+
 
     private WatchdogReporter $reporter;
+
 
     protected function setUp(): void
     {
@@ -44,15 +46,18 @@ final class WatchdogReporterTest extends WatchdogTestCase
             {
             }
 
+
             public function log(int $level, string $string): void
             {
             }
+
 
             public function setLogFormat(string $format): void
             {
             }
         });
     }
+
 
     public function testErrorWithBacktraceBecomesASingleEvent(): void
     {
@@ -80,6 +85,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         );
     }
 
+
     public function testExceptionFlushesPendingLogAndSuppressesLaterLogs(): void
     {
         $transport = $this->initReporter();
@@ -94,6 +100,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertSame('exception_handler', $transport->events[1]->getTags()['source']);
     }
 
+
     public function testIgnoredExceptionFlushesPendingLogAndSuppressesLaterLogs(): void
     {
         $transport = $this->initReporter();
@@ -105,6 +112,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
 
         $this->assertSame(['Earlier error'], $this->messages($transport->events));
     }
+
 
     public function testCauseOfASimpleSamlphpErrorIsInTheEvent(): void
     {
@@ -130,6 +138,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         );
     }
 
+
     public function testOrdinaryExceptionIsSentAsTheSdkSendsIt(): void
     {
         $transport = $this->initReporter();
@@ -149,6 +158,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertEquals(Severity::warning(), $ownWarning->getLevel());
     }
 
+
     public function testEveryExceptionOfALongChainIsSent(): void
     {
         $transport = $this->initReporter();
@@ -163,6 +173,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertCount(22, $exceptions);
         $this->assertSame('Cause 0', $exceptions[21]->getValue());
     }
+
 
     public function testCyclicChainsEnd(): void
     {
@@ -184,6 +195,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertSame(['Its own cause'], $this->values($transport->events[1]));
     }
 
+
     public function testOnlyTheOuterExceptionDecidesWhatIsIgnored(): void
     {
         $transport = $this->initReporter();
@@ -194,6 +206,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertCount(1, $transport->events);
         $this->assertSame(['PROCESSASSERTION', 'WRONGUSERPASS'], $this->values($transport->events[0]));
     }
+
 
     public function testLogEventThatFailsStillCountsAndLeavesItsBreadcrumb(): void
     {
@@ -216,6 +229,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertSame(['First', 'Second'], $this->messages($transport->events[0]->getBreadcrumbs()));
     }
 
+
     public function testLinesLoggedWhileSendingAreIgnored(): void
     {
         $transport = $this->initReporter();
@@ -237,6 +251,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertSame(['Boom'], $this->messages($transport->events[1]->getBreadcrumbs()));
     }
 
+
     public function testErrorLoggedWhileSendingDoesNotBecomeAnEvent(): void
     {
         $transport = $this->initReporter();
@@ -257,6 +272,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertSame(['Boom'], $this->messages($transport->events));
     }
 
+
     public function testCapturedEventArrivesScrubbed(): void
     {
         $transport = $this->initReporter();
@@ -276,6 +292,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
             'cookies' => [],
         ], $transport->events[0]->getRequest());
     }
+
 
     public function testCredentialsInTheExceptionAreNotSent(): void
     {
@@ -315,6 +332,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertStringNotContainsString($secret, $httpClient->bodies[0]);
     }
 
+
     public function testMalformedDsnDisablesReportingAndKeepsTheReason(): void
     {
         $this->reporter = new WatchdogReporter(new WatchdogConfig(dsn: 'not-a-dsn', environment: 'staging'));
@@ -327,6 +345,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
         );
     }
 
+
     public function testSuccessfulInitHasNoError(): void
     {
         $this->initReporter();
@@ -335,8 +354,9 @@ final class WatchdogReporterTest extends WatchdogTestCase
         $this->assertNull($this->reporter->getInitError());
     }
 
+
     /**
-     * @param array<Event|Breadcrumb> $items
+     * @param array<\Sentry\Event|\Sentry\Breadcrumb> $items
      *
      * @return array<int, ?string>
      */
@@ -344,6 +364,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
     {
         return array_map(static fn (Event|Breadcrumb $item): ?string => $item->getMessage(), $items);
     }
+
 
     /**
      * @return string[]
@@ -355,6 +376,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
             $event->getExceptions(),
         );
     }
+
 
     /**
      * The SDK attaches no request under CLI, so tests inject one.
@@ -371,6 +393,7 @@ final class WatchdogReporterTest extends WatchdogTestCase
             });
         });
     }
+
 
     private function initReporter(int $maxLogEvents = 5): RecordingTransport
     {
