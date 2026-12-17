@@ -123,11 +123,15 @@ final class DiagnosticsController
         $status = WatchdogStatus::read($this->reporter, $this->config);
 
         $t = new Template($this->config, 'ucowatchdog:diagnostics.twig');
+        $t->addTemplatesFromModule('admin');
         $t->data['status'] = $status;
         $t->data['flash'] = $flash;
         $t->data['csrfField'] = self::CSRF_FIELD;
         $t->data['csrfToken'] = $this->csrfToken();
         $t->data['triggerUrl'] = Module::getModuleURL('ucowatchdog/diagnostics/trigger');
+
+        $t->getLocalization()->addModuleDomain('admin');
+        Translate::addDefaultDomain('admin');
 
         $this->menu->addOption('logout', $this->authUtils->getAdminLogoutURL(), Translate::noop('Log out'));
 

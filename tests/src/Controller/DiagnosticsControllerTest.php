@@ -299,6 +299,9 @@ final class DiagnosticsControllerTest extends WatchdogTestCase
 
         $this->assertStringContainsString('<title>Diagnóstico del envío de errores de Watchdog</title>', $html);
         $this->assertStringContainsString('<h2>Diagnóstico del envío de errores de Watchdog</h2>', $html);
+        $this->assertStringContainsString('class="pure-g frontpage-menu"', $html);
+        $this->assertStringContainsString('>Configuración</a>', $html);
+        $this->assertStringContainsString('>Federación</a>', $html);
         $this->assertStringContainsString('<code>saml.sp_entity_id</code> y <code>track_id</code>', $html);
         $this->assertStringNotContainsString('&lt;', $html);
         $this->assertStringContainsString('La petición no es válida', $rejected);
