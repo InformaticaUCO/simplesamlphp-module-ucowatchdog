@@ -1,11 +1,15 @@
 {% set pagetitle = 'Watchdog error reporting diagnostics'|trans %}
+{% set frontpage_section = 'main' %}
 {% extends "base.twig" %}
 
 {% block preload %}
+<link rel="stylesheet" href="{{ asset('css/admin.css', 'admin') }}">
 <link rel="stylesheet" href="{{ asset('css/diagnostics.css', 'ucowatchdog') }}">
 {% endblock %}
 
 {% block content %}
+    {%- include "@admin/includes/menu.twig" %}
+
     <h2>{{ pagetitle }}</h2>
 
     {% if flash is not null %}

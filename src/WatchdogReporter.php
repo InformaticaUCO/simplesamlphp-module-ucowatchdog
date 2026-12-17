@@ -296,9 +296,11 @@ final class WatchdogReporter
             return $event;
         }
 
-        if ($exception instanceof ErrorException) {
-            $event->setLevel(Severity::fromError($exception->getSeverity()));
-        }
+        $event->setLevel(
+            $exception instanceof ErrorException
+                ? Severity::fromError($exception->getSeverity())
+                : Severity::error(),
+        );
 
         $exceptions = [];
         foreach (SamlErrorClassifier::chain($exception) as $current) {
